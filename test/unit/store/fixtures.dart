@@ -102,23 +102,26 @@ final class ProductDescriptor
         )
       : const BoundaryOk<void>(null);
 
-  static final Field<Product, Object?> _id = Field<Product, Object?>(
-    'id',
-    (entity) => entity.id,
-    (entity, value) => entity.copyWith(id: value as String),
-  );
+  static final ZorphyDescriptorField<Product, Object?> _id =
+      ZorphyDescriptorField<Product, Object?>(
+        'id',
+        (entity) => entity.id,
+        (entity, value) => entity.copyWith(id: value as String),
+      );
 
-  static final Field<Product, Object?> _name = Field<Product, Object?>(
-    'name',
-    (entity) => entity.name,
-    (entity, value) => entity.copyWith(name: value as String),
-  );
+  static final ZorphyDescriptorField<Product, Object?> _name =
+      ZorphyDescriptorField<Product, Object?>(
+        'name',
+        (entity) => entity.name,
+        (entity, value) => entity.copyWith(name: value as String),
+      );
 
-  static final Field<Product, Object?> _price = Field<Product, Object?>(
-    'price',
-    (entity) => entity.price,
-    (entity, value) => entity.copyWith(price: (value as num).toDouble()),
-  );
+  static final ZorphyDescriptorField<Product, Object?> _price =
+      ZorphyDescriptorField<Product, Object?>(
+        'price',
+        (entity) => entity.price,
+        (entity, value) => entity.copyWith(price: (value as num).toDouble()),
+      );
 
   @override
   String get typeName => 'Product';
@@ -131,14 +134,11 @@ final class ProductDescriptor
   get migrateWire => null;
 
   @override
-  Field<Product, Object?> get principalKeyField => _id;
+  ZorphyDescriptorField<Product, Object?> get principalKeyField => _id;
 
   @override
-  List<Field<Product, Object?>> get fields => <Field<Product, Object?>>[
-    _id,
-    _name,
-    _price,
-  ];
+  List<ZorphyDescriptorField<Product, Object?>> get fields =>
+      <ZorphyDescriptorField<Product, Object?>>[_id, _name, _price];
 
   @override
   ZorphyPatch<Product> diff(Product previous, Product next) => ProductPatch(
@@ -179,7 +179,7 @@ final class ProductDescriptor
   Object principalKeyOf(Product entity) => entity.id;
 
   @override
-  Field<Product, Object?>? fieldByPath(String jsonPointer) {
+  ZorphyDescriptorField<Product, Object?>? fieldByPath(String jsonPointer) {
     final name = jsonPointer.replaceFirst('/', '');
     for (final field in fields) {
       if (field.name == name) return field;
@@ -212,11 +212,12 @@ final class ProductByNameDescriptor
 
   static const ProductByNameDescriptor instance = ProductByNameDescriptor();
 
-  static final Field<Product, Object?> _name = Field<Product, Object?>(
-    'name',
-    (entity) => entity.name,
-    (entity, value) => entity.copyWith(name: value as String),
-  );
+  static final ZorphyDescriptorField<Product, Object?> _name =
+      ZorphyDescriptorField<Product, Object?>(
+        'name',
+        (entity) => entity.name,
+        (entity, value) => entity.copyWith(name: value as String),
+      );
 
   @override
   String get typeName => 'Product';
@@ -229,10 +230,11 @@ final class ProductByNameDescriptor
   get migrateWire => null;
 
   @override
-  Field<Product, Object?> get principalKeyField => _name;
+  ZorphyDescriptorField<Product, Object?> get principalKeyField => _name;
 
   @override
-  List<Field<Product, Object?>> get fields => ProductDescriptor.instance.fields;
+  List<ZorphyDescriptorField<Product, Object?>> get fields =>
+      ProductDescriptor.instance.fields;
 
   @override
   ZorphyPatch<Product> diff(Product previous, Product next) =>
@@ -256,7 +258,7 @@ final class ProductByNameDescriptor
   Object principalKeyOf(Product entity) => entity.name;
 
   @override
-  Field<Product, Object?>? fieldByPath(String jsonPointer) =>
+  ZorphyDescriptorField<Product, Object?>? fieldByPath(String jsonPointer) =>
       ProductDescriptor.instance.fieldByPath(jsonPointer);
 
   @override
@@ -340,11 +342,12 @@ final class GadgetDescriptor
 
   static const GadgetDescriptor instance = GadgetDescriptor();
 
-  static final Field<Gadget, Object?> _id = Field<Gadget, Object?>(
-    'id',
-    (entity) => entity.id,
-    (entity, value) => entity.copyWith(id: value as String),
-  );
+  static final ZorphyDescriptorField<Gadget, Object?> _id =
+      ZorphyDescriptorField<Gadget, Object?>(
+        'id',
+        (entity) => entity.id,
+        (entity, value) => entity.copyWith(id: value as String),
+      );
 
   @override
   String get typeName => 'Gadget';
@@ -357,10 +360,11 @@ final class GadgetDescriptor
   get migrateWire => null;
 
   @override
-  Field<Gadget, Object?> get principalKeyField => _id;
+  ZorphyDescriptorField<Gadget, Object?> get principalKeyField => _id;
 
   @override
-  List<Field<Gadget, Object?>> get fields => <Field<Gadget, Object?>>[_id];
+  List<ZorphyDescriptorField<Gadget, Object?>> get fields =>
+      <ZorphyDescriptorField<Gadget, Object?>>[_id];
 
   @override
   ZorphyPatch<Gadget> diff(Gadget previous, Gadget next) =>
@@ -396,7 +400,7 @@ final class GadgetDescriptor
   Object principalKeyOf(Gadget entity) => entity.id;
 
   @override
-  Field<Gadget, Object?>? fieldByPath(String jsonPointer) {
+  ZorphyDescriptorField<Gadget, Object?>? fieldByPath(String jsonPointer) {
     final name = jsonPointer.replaceFirst('/', '');
     for (final field in fields) {
       if (field.name == name) return field;
@@ -569,24 +573,26 @@ class NestedOrderDescriptor
     implements ZorphyEntityDescriptor<NestedOrder> {
   const NestedOrderDescriptor();
 
-  static final Field<NestedOrder, Object?> _id = Field<NestedOrder, Object?>(
-    'id',
-    (e) => e.id,
-    (e, v) => e.copyWith(id: v as String),
-  );
+  static final ZorphyDescriptorField<NestedOrder, Object?> _id =
+      ZorphyDescriptorField<NestedOrder, Object?>(
+        'id',
+        (e) => e.id,
+        (e, v) => e.copyWith(id: v as String),
+      );
 
-  static final Field<NestedOrder, Object?> _product =
-      Field<NestedOrder, Object?>(
+  static final ZorphyDescriptorField<NestedOrder, Object?> _product =
+      ZorphyDescriptorField<NestedOrder, Object?>(
         'product',
         (e) => e.product,
         (e, v) => e.copyWith(product: v as NestedProduct),
       );
 
-  static final Field<NestedOrder, Object?> _label = Field<NestedOrder, Object?>(
-    'label',
-    (e) => e.label,
-    (e, v) => e.copyWith(label: v as String),
-  );
+  static final ZorphyDescriptorField<NestedOrder, Object?> _label =
+      ZorphyDescriptorField<NestedOrder, Object?>(
+        'label',
+        (e) => e.label,
+        (e, v) => e.copyWith(label: v as String),
+      );
 
   @override
   String get typeName => 'NestedOrder';
@@ -599,13 +605,17 @@ class NestedOrderDescriptor
   get migrateWire => null;
 
   @override
-  Field<NestedOrder, Object?> get principalKeyField => _id;
+  ZorphyDescriptorField<NestedOrder, Object?> get principalKeyField => _id;
 
   @override
   Object principalKeyOf(NestedOrder entity) => entity.id;
 
   @override
-  List<Field<NestedOrder, Object?>> get fields => [_id, _product, _label];
+  List<ZorphyDescriptorField<NestedOrder, Object?>> get fields => [
+    _id,
+    _product,
+    _label,
+  ];
 
   @override
   NestedOrderPatch diff(NestedOrder previous, NestedOrder next) =>
@@ -646,7 +656,7 @@ class NestedOrderDescriptor
   }
 
   @override
-  Field<NestedOrder, Object?>? fieldByPath(String jsonPointer) {
+  ZorphyDescriptorField<NestedOrder, Object?>? fieldByPath(String jsonPointer) {
     final name = jsonPointer.replaceFirst('/', '');
     for (final field in fields) {
       if (field.name == name) return field;
@@ -704,10 +714,11 @@ final class ThrowingDescriptor<T extends ZorphyEntityBase<Object?>>
   get migrateWire => delegate.migrateWire;
 
   @override
-  Field<T, Object?> get principalKeyField => delegate.principalKeyField;
+  ZorphyDescriptorField<T, Object?> get principalKeyField =>
+      delegate.principalKeyField;
 
   @override
-  List<Field<T, Object?>> get fields => delegate.fields;
+  List<ZorphyDescriptorField<T, Object?>> get fields => delegate.fields;
 
   @override
   ZorphyPatch<T> diff(T previous, T next) => delegate.diff(previous, next);
@@ -723,7 +734,7 @@ final class ThrowingDescriptor<T extends ZorphyEntityBase<Object?>>
   Object principalKeyOf(T entity) => delegate.principalKeyOf(entity);
 
   @override
-  Field<T, Object?>? fieldByPath(String jsonPointer) =>
+  ZorphyDescriptorField<T, Object?>? fieldByPath(String jsonPointer) =>
       delegate.fieldByPath(jsonPointer);
 
   @override

@@ -10,7 +10,7 @@
 - **Version line**: `8.0.0-dev.N` prerelease line only. Version-locked with the
   other two v8 layers — Layer 1 `zuraffa_core` (this repo), Layer 2
   `zuraffa_codegen`, Layer 3 `zuraffa`. Dependency floor is
-  `zorphy` / `zorphy_annotation` `^3.0.x`; **never** `^2.x`.
+  `zorphy` / `zorphy_annotation` `^5.0.x` (5.0.0 removed the bare `Field` class); **never** `^2.x`.
 
 ## Scripts
 

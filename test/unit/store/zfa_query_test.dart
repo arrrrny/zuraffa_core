@@ -37,10 +37,11 @@ final class _CountingProductDescriptor
   get migrateWire => _base.migrateWire;
 
   @override
-  Field<Product, Object?> get principalKeyField => _base.principalKeyField;
+  ZorphyDescriptorField<Product, Object?> get principalKeyField =>
+      _base.principalKeyField;
 
   @override
-  List<Field<Product, Object?>> get fields => _base.fields;
+  List<ZorphyDescriptorField<Product, Object?>> get fields => _base.fields;
 
   @override
   ZorphyPatch<Product> diff(Product previous, Product next) =>
@@ -60,7 +61,7 @@ final class _CountingProductDescriptor
   }) => _base.fromWire(raw, mode: mode);
 
   @override
-  Field<Product, Object?>? fieldByPath(String jsonPointer) =>
+  ZorphyDescriptorField<Product, Object?>? fieldByPath(String jsonPointer) =>
       _base.fieldByPath(jsonPointer);
 
   @override

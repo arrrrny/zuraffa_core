@@ -197,7 +197,7 @@ final class ZfaDiffRow implements ZorphyValueBase, ZorphyBoundedWireEncodable {
     }
     final map = <String, Object?>{};
     map['behavior'] = this.behavior;
-    map['outcome'] = this.outcome.name;
+    map['outcome'] = EnumName(this.outcome).name;
     map['worldPassed'] = this.worldPassed;
     map['realPassed'] = this.realPassed;
     map['payloadsEqual'] = this.payloadsEqual;
@@ -311,6 +311,29 @@ class ZfaDiffRowMockData {
 
   static List<ZfaDiffRow> list({int count = 10}) {
     return List<ZfaDiffRow>.generate(count, (index) => single(seed: index));
+  }
+}
+
+class ZfaDiffRowWireFixtures {
+  ZfaDiffRowWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaDiffRowMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('behavior'));
+    maps.add(Map<String, Object?>.of(base)..['behavior'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('outcome'));
+    maps.add(Map<String, Object?>.of(base)..remove('worldPassed'));
+    maps.add(Map<String, Object?>.of(base)..['worldPassed'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..remove('realPassed'));
+    maps.add(Map<String, Object?>.of(base)..['realPassed'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..remove('payloadsEqual'));
+    maps.add(Map<String, Object?>.of(base)..['payloadsEqual'] = 'not-a-bool');
+    return maps;
   }
 }
 
@@ -518,7 +541,7 @@ final class ZfaDiffReport
         .map((e) => e.toWire(depth: depth + 1, maxDepth: maxDepth))
         .toList();
     map['unrehearsedStorms'] = this.unrehearsedStorms;
-    map['verdict'] = this.verdict.name;
+    map['verdict'] = EnumName(this.verdict).name;
     return map;
   }
 
@@ -617,6 +640,27 @@ class ZfaDiffReportMockData {
 
   static List<ZfaDiffReport> list({int count = 10}) {
     return List<ZfaDiffReport>.generate(count, (index) => single(seed: index));
+  }
+}
+
+class ZfaDiffReportWireFixtures {
+  ZfaDiffReportWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaDiffReportMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('rows'));
+    maps.add(Map<String, Object?>.of(base)..['rows'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('unrehearsedStorms'));
+    maps.add(
+      Map<String, Object?>.of(base)..['unrehearsedStorms'] = 'not-a-list',
+    );
+    maps.add(Map<String, Object?>.of(base)..remove('verdict'));
+    return maps;
   }
 }
 
@@ -965,33 +1009,78 @@ abstract final class ZfaDiffReportFields {
 final class _ZfaDiffRowDescriptor implements ZorphyValueDescriptor<ZfaDiffRow> {
   const _ZfaDiffRowDescriptor._();
 
+  static final List<ZorphyDescriptorField<ZfaDiffRow, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ZfaDiffRow, Object?>(
+      'behavior',
+      (entity) => entity.behavior,
+      (entity, value) => entity.copyWith(behavior: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaDiffRow, Object?>(
+      'outcome',
+      (entity) => entity.outcome,
+      (entity, value) => entity.copyWith(outcome: value as ZfaDiffClass),
+    )),
+    (ZorphyDescriptorField<ZfaDiffRow, Object?>(
+      'worldPassed',
+      (entity) => entity.worldPassed,
+      (entity, value) => entity.copyWith(worldPassed: value as bool),
+    )),
+    (ZorphyDescriptorField<ZfaDiffRow, Object?>(
+      'realPassed',
+      (entity) => entity.realPassed,
+      (entity, value) => entity.copyWith(realPassed: value as bool),
+    )),
+    (ZorphyDescriptorField<ZfaDiffRow, Object?>(
+      'payloadsEqual',
+      (entity) => entity.payloadsEqual,
+      (entity, value) => entity.copyWith(payloadsEqual: value as bool),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ZfaDiffRow.behaviorPointer,
+    ZfaDiffRow.outcomePointer,
+    ZfaDiffRow.worldPassedPointer,
+    ZfaDiffRow.realPassedPointer,
+    ZfaDiffRow.payloadsEqualPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ZfaDiffRow.behaviorPointer,
+    ZfaDiffRow.outcomePointer,
+    ZfaDiffRow.worldPassedPointer,
+    ZfaDiffRow.realPassedPointer,
+    ZfaDiffRow.payloadsEqualPointer,
+  ];
+
   String get typeName {
     return 'ZfaDiffRow';
   }
 
-  List<Field<ZfaDiffRow, Object?>> get fields {
+  List<ZorphyDescriptorField<ZfaDiffRow, Object?>> get fields {
     return [
-      Field<ZfaDiffRow, Object?>(
+      ZorphyDescriptorField<ZfaDiffRow, Object?>(
         'behavior',
         (entity) => entity.behavior,
         (entity, value) => entity.copyWith(behavior: value as String),
       ),
-      Field<ZfaDiffRow, Object?>(
+      ZorphyDescriptorField<ZfaDiffRow, Object?>(
         'outcome',
         (entity) => entity.outcome,
         (entity, value) => entity.copyWith(outcome: value as ZfaDiffClass),
       ),
-      Field<ZfaDiffRow, Object?>(
+      ZorphyDescriptorField<ZfaDiffRow, Object?>(
         'worldPassed',
         (entity) => entity.worldPassed,
         (entity, value) => entity.copyWith(worldPassed: value as bool),
       ),
-      Field<ZfaDiffRow, Object?>(
+      ZorphyDescriptorField<ZfaDiffRow, Object?>(
         'realPassed',
         (entity) => entity.realPassed,
         (entity, value) => entity.copyWith(realPassed: value as bool),
       ),
-      Field<ZfaDiffRow, Object?>(
+      ZorphyDescriptorField<ZfaDiffRow, Object?>(
         'payloadsEqual',
         (entity) => entity.payloadsEqual,
         (entity, value) => entity.copyWith(payloadsEqual: value as bool),
@@ -1010,12 +1099,24 @@ final class _ZfaDiffRowDescriptor implements ZorphyValueDescriptor<ZfaDiffRow> {
     return ZfaDiffRow.fromWire(raw, mode: mode);
   }
 
-  Field<ZfaDiffRow, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ZfaDiffRow, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaDiffRow, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1026,24 +1127,56 @@ final class _ZfaDiffReportDescriptor
     implements ZorphyValueDescriptor<ZfaDiffReport> {
   const _ZfaDiffReportDescriptor._();
 
+  static final List<ZorphyDescriptorField<ZfaDiffReport, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ZfaDiffReport, Object?>(
+      'rows',
+      (entity) => entity.rows,
+      (entity, value) => entity.copyWith(rows: value as List<ZfaDiffRow>),
+    )),
+    (ZorphyDescriptorField<ZfaDiffReport, Object?>(
+      'unrehearsedStorms',
+      (entity) => entity.unrehearsedStorms,
+      (entity, value) =>
+          entity.copyWith(unrehearsedStorms: value as List<String>),
+    )),
+    (ZorphyDescriptorField<ZfaDiffReport, Object?>(
+      'verdict',
+      (entity) => entity.verdict,
+      (entity, value) => entity.copyWith(verdict: value as ZfaDiffVerdict),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ZfaDiffReport.rowsPointer,
+    ZfaDiffReport.unrehearsedStormsPointer,
+    ZfaDiffReport.verdictPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ZfaDiffReport.rowsPointer,
+    ZfaDiffReport.unrehearsedStormsPointer,
+    ZfaDiffReport.verdictPointer,
+  ];
+
   String get typeName {
     return 'ZfaDiffReport';
   }
 
-  List<Field<ZfaDiffReport, Object?>> get fields {
+  List<ZorphyDescriptorField<ZfaDiffReport, Object?>> get fields {
     return [
-      Field<ZfaDiffReport, Object?>(
+      ZorphyDescriptorField<ZfaDiffReport, Object?>(
         'rows',
         (entity) => entity.rows,
         (entity, value) => entity.copyWith(rows: value as List<ZfaDiffRow>),
       ),
-      Field<ZfaDiffReport, Object?>(
+      ZorphyDescriptorField<ZfaDiffReport, Object?>(
         'unrehearsedStorms',
         (entity) => entity.unrehearsedStorms,
         (entity, value) =>
             entity.copyWith(unrehearsedStorms: value as List<String>),
       ),
-      Field<ZfaDiffReport, Object?>(
+      ZorphyDescriptorField<ZfaDiffReport, Object?>(
         'verdict',
         (entity) => entity.verdict,
         (entity, value) => entity.copyWith(verdict: value as ZfaDiffVerdict),
@@ -1062,12 +1195,26 @@ final class _ZfaDiffReportDescriptor
     return ZfaDiffReport.fromWire(raw, mode: mode);
   }
 
-  Field<ZfaDiffReport, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ZfaDiffReport, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaDiffReport, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

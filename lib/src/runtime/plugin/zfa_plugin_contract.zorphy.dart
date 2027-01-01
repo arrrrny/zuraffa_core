@@ -418,6 +418,28 @@ class ZfaPluginContractMockData {
   }
 }
 
+class ZfaPluginContractWireFixtures {
+  ZfaPluginContractWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaPluginContractMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..['pluginApiVersion'] = 'not-an-int',
+    );
+    maps.add(Map<String, Object?>.of(base)..['protocol'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['transport'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['configKey'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['generatedFileSpecType'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['capabilities'] = 'not-a-list');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -676,39 +698,92 @@ final class _ZfaPluginContractDescriptor
     implements ZorphyValueDescriptor<ZfaPluginContract> {
   const _ZfaPluginContractDescriptor._();
 
+  static final List<ZorphyDescriptorField<ZfaPluginContract, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ZfaPluginContract, Object?>(
+      'pluginApiVersion',
+      (entity) => entity.pluginApiVersion,
+      (entity, value) => entity.copyWith(pluginApiVersion: value as int),
+    )),
+    (ZorphyDescriptorField<ZfaPluginContract, Object?>(
+      'protocol',
+      (entity) => entity.protocol,
+      (entity, value) => entity.copyWith(protocol: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaPluginContract, Object?>(
+      'transport',
+      (entity) => entity.transport,
+      (entity, value) => entity.copyWith(transport: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaPluginContract, Object?>(
+      'configKey',
+      (entity) => entity.configKey,
+      (entity, value) => entity.copyWith(configKey: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaPluginContract, Object?>(
+      'generatedFileSpecType',
+      (entity) => entity.generatedFileSpecType,
+      (entity, value) =>
+          entity.copyWith(generatedFileSpecType: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaPluginContract, Object?>(
+      'capabilities',
+      (entity) => entity.capabilities,
+      (entity, value) => entity.copyWith(capabilities: value as List<String>),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ZfaPluginContract.pluginApiVersionPointer,
+    ZfaPluginContract.protocolPointer,
+    ZfaPluginContract.transportPointer,
+    ZfaPluginContract.configKeyPointer,
+    ZfaPluginContract.generatedFileSpecTypePointer,
+    ZfaPluginContract.capabilitiesPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ZfaPluginContract.pluginApiVersionPointer,
+    ZfaPluginContract.protocolPointer,
+    ZfaPluginContract.transportPointer,
+    ZfaPluginContract.configKeyPointer,
+    ZfaPluginContract.generatedFileSpecTypePointer,
+    ZfaPluginContract.capabilitiesPointer,
+  ];
+
   String get typeName {
     return 'ZfaPluginContract';
   }
 
-  List<Field<ZfaPluginContract, Object?>> get fields {
+  List<ZorphyDescriptorField<ZfaPluginContract, Object?>> get fields {
     return [
-      Field<ZfaPluginContract, Object?>(
+      ZorphyDescriptorField<ZfaPluginContract, Object?>(
         'pluginApiVersion',
         (entity) => entity.pluginApiVersion,
         (entity, value) => entity.copyWith(pluginApiVersion: value as int),
       ),
-      Field<ZfaPluginContract, Object?>(
+      ZorphyDescriptorField<ZfaPluginContract, Object?>(
         'protocol',
         (entity) => entity.protocol,
         (entity, value) => entity.copyWith(protocol: value as String),
       ),
-      Field<ZfaPluginContract, Object?>(
+      ZorphyDescriptorField<ZfaPluginContract, Object?>(
         'transport',
         (entity) => entity.transport,
         (entity, value) => entity.copyWith(transport: value as String),
       ),
-      Field<ZfaPluginContract, Object?>(
+      ZorphyDescriptorField<ZfaPluginContract, Object?>(
         'configKey',
         (entity) => entity.configKey,
         (entity, value) => entity.copyWith(configKey: value as String),
       ),
-      Field<ZfaPluginContract, Object?>(
+      ZorphyDescriptorField<ZfaPluginContract, Object?>(
         'generatedFileSpecType',
         (entity) => entity.generatedFileSpecType,
         (entity, value) =>
             entity.copyWith(generatedFileSpecType: value as String),
       ),
-      Field<ZfaPluginContract, Object?>(
+      ZorphyDescriptorField<ZfaPluginContract, Object?>(
         'capabilities',
         (entity) => entity.capabilities,
         (entity, value) => entity.copyWith(capabilities: value as List<String>),
@@ -727,12 +802,25 @@ final class _ZfaPluginContractDescriptor
     return ZfaPluginContract.fromWire(raw, mode: mode);
   }
 
-  Field<ZfaPluginContract, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ZfaPluginContract, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaPluginContract, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

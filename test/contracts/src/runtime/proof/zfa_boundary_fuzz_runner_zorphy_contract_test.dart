@@ -246,22 +246,142 @@ void main() {
     });
   });
   group('ZfaFuzzOutcome generated contract', () {
+    test('round-trips, compares structurally, and renders every field', () {
+      final baseline = ZfaFuzzOutcome.fromTrusted(
+        probe: ZfaFuzzCase.fromTrusted(
+          id: 'id-alpha-1',
+          pointer: 'pointer-alpha-2',
+          category: 'category-alpha-3',
+          wire: <String, Object?>{'wireKey-alpha-5': 'wireValue-alpha-6'},
+          corpusIndex: 105,
+        ),
+        refused: true,
+      );
+      final clone = ZfaFuzzOutcome.fromTrusted(
+        probe: ZfaFuzzCase.fromTrusted(
+          id: 'id-alpha-1',
+          pointer: 'pointer-alpha-2',
+          category: 'category-alpha-3',
+          wire: <String, Object?>{'wireKey-alpha-5': 'wireValue-alpha-6'},
+          corpusIndex: 105,
+        ),
+        refused: true,
+      );
+      expect(baseline, equals(clone));
+      expect(clone, equals(baseline));
+      expect(baseline.hashCode, equals(clone.hashCode));
+      expect(baseline, isNot(equals(Object())));
+      expect(baseline.copyWith(), equals(baseline));
+      final wire = baseline.toWire();
+      final decoded = ZfaFuzzOutcome.fromWire(Map<String, Object?>.of(wire));
+      expect(decoded.isOk, isTrue);
+      expect(decoded.valueOrNull, equals(baseline));
+      expect(decoded.getOrThrow().hashCode, equals(baseline.hashCode));
+      final trusted = ZfaFuzzOutcome.fromTrusted(
+        probe: ZfaFuzzCase.fromTrusted(
+          id: 'id-alpha-1',
+          pointer: 'pointer-alpha-2',
+          category: 'category-alpha-3',
+          wire: <String, Object?>{'wireKey-alpha-5': 'wireValue-alpha-6'},
+          corpusIndex: 105,
+        ),
+        refused: true,
+      );
+      expect(trusted, isA<ZfaFuzzOutcome>());
+      final rendered = baseline.toString();
+      expect(rendered, contains('ZfaFuzzOutcome'));
+      expect(rendered, contains('probe'));
+      expect(rendered, contains('refused'));
+    });
     test('resolves every declared JSON pointer', () {
       final lensProbe = ZfaFuzzOutcome.resolvePath('/probe');
       expect(lensProbe, isNotNull);
       expect(lensProbe!.path, equals('/probe'));
+      final lensProbeId = ZfaFuzzOutcome.resolvePath('/probe/id');
+      expect(lensProbeId, isNotNull);
+      expect(lensProbeId!.path, equals('/probe/id'));
+      final lensProbePointer = ZfaFuzzOutcome.resolvePath('/probe/pointer');
+      expect(lensProbePointer, isNotNull);
+      expect(lensProbePointer!.path, equals('/probe/pointer'));
+      final lensProbeCategory = ZfaFuzzOutcome.resolvePath('/probe/category');
+      expect(lensProbeCategory, isNotNull);
+      expect(lensProbeCategory!.path, equals('/probe/category'));
+      final lensProbeWire = ZfaFuzzOutcome.resolvePath('/probe/wire');
+      expect(lensProbeWire, isNotNull);
+      expect(lensProbeWire!.path, equals('/probe/wire'));
+      final lensProbeCorpusIndex = ZfaFuzzOutcome.resolvePath(
+        '/probe/corpusIndex',
+      );
+      expect(lensProbeCorpusIndex, isNotNull);
+      expect(lensProbeCorpusIndex!.path, equals('/probe/corpusIndex'));
       final lensRefused = ZfaFuzzOutcome.resolvePath('/refused');
       expect(lensRefused, isNotNull);
       expect(lensRefused!.path, equals('/refused'));
     });
-    test('rejects a wire missing a required field', () {
-      final emptyWire = <String, Object?>{};
-      final emptyResultWire = Map<String, Object?>.of(emptyWire);
-      final emptyResult = ZfaFuzzOutcome.fromWire(emptyResultWire);
-      expect(emptyResult.isOk, isFalse);
-      expect(emptyResult, isA<BoundaryErr<ZfaFuzzOutcome>>());
+    test('isolates every field in ==, hashCode and copyWith', () {
+      final baseline = ZfaFuzzOutcome.fromTrusted(
+        probe: ZfaFuzzCase.fromTrusted(
+          id: 'id-alpha-1',
+          pointer: 'pointer-alpha-2',
+          category: 'category-alpha-3',
+          wire: <String, Object?>{'wireKey-alpha-5': 'wireValue-alpha-6'},
+          corpusIndex: 105,
+        ),
+        refused: true,
+      );
+      final updated0 = baseline.copyWith(
+        probe: ZfaFuzzCase.fromTrusted(
+          id: 'id-beta-4',
+          pointer: 'pointer-beta-5',
+          category: 'category-beta-6',
+          wire: <String, Object?>{'wireKey-alpha-7': 'wireValue-beta-9'},
+          corpusIndex: 207,
+        ),
+      );
       expect(
-        (emptyResult as BoundaryErr<ZfaFuzzOutcome>).violations.any(
+        updated0.probe,
+        equals(
+          ZfaFuzzCase.fromTrusted(
+            id: 'id-beta-4',
+            pointer: 'pointer-beta-5',
+            category: 'category-beta-6',
+            wire: <String, Object?>{'wireKey-alpha-7': 'wireValue-beta-9'},
+            corpusIndex: 207,
+          ),
+        ),
+      );
+      expect(updated0, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated0)));
+      expect(updated0 != baseline, isTrue);
+      expect(baseline != updated0, isTrue);
+      expect(updated0.hashCode, isNot(equals(baseline.hashCode)));
+      final updated1 = baseline.copyWith(refused: false);
+      expect(updated1.refused, equals(false));
+      expect(updated1, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated1)));
+      expect(updated1 != baseline, isTrue);
+      expect(baseline != updated1, isTrue);
+      expect(updated1.hashCode, isNot(equals(baseline.hashCode)));
+    });
+    test('names the offending pointer on a bad wire field', () {
+      final baseline = ZfaFuzzOutcome.fromTrusted(
+        probe: ZfaFuzzCase.fromTrusted(
+          id: 'id-alpha-1',
+          pointer: 'pointer-alpha-2',
+          category: 'category-alpha-3',
+          wire: <String, Object?>{'wireKey-alpha-5': 'wireValue-alpha-6'},
+          corpusIndex: 105,
+        ),
+        refused: true,
+      );
+      final validWire = baseline.toWire();
+      final bad0Wire = Map<String, Object?>.of(validWire);
+      bad0Wire['probe'] = Object();
+      final bad0 = ZfaFuzzOutcome.fromWire(bad0Wire);
+      expect(bad0.isOk, isFalse);
+      expect(bad0, isA<BoundaryErr<ZfaFuzzOutcome>>());
+      expect(
+        (bad0 as BoundaryErr<ZfaFuzzOutcome>).violations.any(
           (FieldViolation v) =>
               v.path == '/probe' &&
               v.expected.isNotEmpty &&
@@ -269,7 +389,58 @@ void main() {
         ),
         isTrue,
       );
-      expect(() => emptyResult.getOrThrow(), throwsStateError);
+      expect(() => bad0.getOrThrow(), throwsStateError);
+      final bad1Wire = Map<String, Object?>.of(validWire);
+      bad1Wire['refused'] = Object();
+      final bad1 = ZfaFuzzOutcome.fromWire(bad1Wire);
+      expect(bad1.isOk, isFalse);
+      expect(bad1, isA<BoundaryErr<ZfaFuzzOutcome>>());
+      expect(
+        (bad1 as BoundaryErr<ZfaFuzzOutcome>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/refused' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad1.getOrThrow(), throwsStateError);
+    });
+    test('describes every field with its own wire key and pointer', () {
+      expect(ZfaFuzzOutcomeFields.probe.name, equals('probe'));
+      expect(ZfaFuzzOutcomeFields.probe.jsonKey, equals('probe'));
+      expect(ZfaFuzzOutcomeFields.probe.pointer, equals('/probe'));
+      expect(ZfaFuzzOutcomeFields.refused.name, equals('refused'));
+      expect(ZfaFuzzOutcomeFields.refused.jsonKey, equals('refused'));
+      expect(ZfaFuzzOutcomeFields.refused.pointer, equals('/refused'));
+      expect(ZfaFuzzOutcomeFields.all.length, 2);
+      expect(ZfaFuzzOutcomeFields.all.first.name, equals('probe'));
+      expect(
+        ZfaFuzzOutcomeFields.all.map((f) => f.name).toSet(),
+        equals(<String>{'probe', 'refused'}),
+      );
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = ZfaFuzzOutcomeMockData.single(seed: 3);
+      expect(seededOnce, equals(ZfaFuzzOutcomeMockData.single(seed: 3)));
+      final seededList = ZfaFuzzOutcomeMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(ZfaFuzzOutcomeMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(ZfaFuzzOutcomeMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(ZfaFuzzOutcomeMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(ZfaFuzzOutcomeMockData.single(seed: 3)),
+      );
     });
   });
   group('ZfaFuzzRejection generated contract', () {
@@ -409,6 +580,78 @@ void main() {
     });
   });
   group('ZfaFuzzReport generated contract', () {
+    test('round-trips, compares structurally, and renders every field', () {
+      final baseline = ZfaFuzzReport.fromTrusted(
+        rows: <ZfaFuzzOutcome>[
+          ZfaFuzzOutcome.fromTrusted(
+            probe: ZfaFuzzCase.fromTrusted(
+              id: 'id-alpha-3',
+              pointer: 'pointer-alpha-4',
+              category: 'category-alpha-5',
+              wire: <String, Object?>{'wireKey-alpha-7': 'wireValue-alpha-8'},
+              corpusIndex: 107,
+            ),
+            refused: true,
+          ),
+        ],
+        rejected: <ZfaFuzzRejection>[
+          ZfaFuzzRejection.fromTrusted(index: 103, reason: 'reason-alpha-4'),
+        ],
+        corpusSize: 102,
+      );
+      final clone = ZfaFuzzReport.fromTrusted(
+        rows: <ZfaFuzzOutcome>[
+          ZfaFuzzOutcome.fromTrusted(
+            probe: ZfaFuzzCase.fromTrusted(
+              id: 'id-alpha-3',
+              pointer: 'pointer-alpha-4',
+              category: 'category-alpha-5',
+              wire: <String, Object?>{'wireKey-alpha-7': 'wireValue-alpha-8'},
+              corpusIndex: 107,
+            ),
+            refused: true,
+          ),
+        ],
+        rejected: <ZfaFuzzRejection>[
+          ZfaFuzzRejection.fromTrusted(index: 103, reason: 'reason-alpha-4'),
+        ],
+        corpusSize: 102,
+      );
+      expect(baseline, equals(clone));
+      expect(clone, equals(baseline));
+      expect(baseline.hashCode, equals(clone.hashCode));
+      expect(baseline, isNot(equals(Object())));
+      expect(baseline.copyWith(), equals(baseline));
+      final wire = baseline.toWire();
+      final decoded = ZfaFuzzReport.fromWire(Map<String, Object?>.of(wire));
+      expect(decoded.isOk, isTrue);
+      expect(decoded.valueOrNull, equals(baseline));
+      expect(decoded.getOrThrow().hashCode, equals(baseline.hashCode));
+      final trusted = ZfaFuzzReport.fromTrusted(
+        rows: <ZfaFuzzOutcome>[
+          ZfaFuzzOutcome.fromTrusted(
+            probe: ZfaFuzzCase.fromTrusted(
+              id: 'id-alpha-3',
+              pointer: 'pointer-alpha-4',
+              category: 'category-alpha-5',
+              wire: <String, Object?>{'wireKey-alpha-7': 'wireValue-alpha-8'},
+              corpusIndex: 107,
+            ),
+            refused: true,
+          ),
+        ],
+        rejected: <ZfaFuzzRejection>[
+          ZfaFuzzRejection.fromTrusted(index: 102, reason: 'reason-alpha-3'),
+        ],
+        corpusSize: 100,
+      );
+      expect(trusted, isA<ZfaFuzzReport>());
+      final rendered = baseline.toString();
+      expect(rendered, contains('ZfaFuzzReport'));
+      expect(rendered, contains('rows'));
+      expect(rendered, contains('rejected'));
+      expect(rendered, contains('corpusSize'));
+    });
     test('resolves every declared JSON pointer', () {
       final lensRows = ZfaFuzzReport.resolvePath('/rows');
       expect(lensRows, isNotNull);
@@ -420,20 +663,211 @@ void main() {
       expect(lensCorpusSize, isNotNull);
       expect(lensCorpusSize!.path, equals('/corpusSize'));
     });
-    test('rejects a wire missing a required field', () {
-      final emptyWire = <String, Object?>{};
-      final emptyResultWire = Map<String, Object?>.of(emptyWire);
-      final emptyResult = ZfaFuzzReport.fromWire(emptyResultWire);
-      expect(emptyResult.isOk, isFalse);
-      expect(emptyResult, isA<BoundaryErr<ZfaFuzzReport>>());
+    test('isolates every field in ==, hashCode and copyWith', () {
+      final baseline = ZfaFuzzReport.fromTrusted(
+        rows: <ZfaFuzzOutcome>[
+          ZfaFuzzOutcome.fromTrusted(
+            probe: ZfaFuzzCase.fromTrusted(
+              id: 'id-alpha-3',
+              pointer: 'pointer-alpha-4',
+              category: 'category-alpha-5',
+              wire: <String, Object?>{'wireKey-alpha-7': 'wireValue-alpha-8'},
+              corpusIndex: 107,
+            ),
+            refused: true,
+          ),
+        ],
+        rejected: <ZfaFuzzRejection>[
+          ZfaFuzzRejection.fromTrusted(index: 103, reason: 'reason-alpha-4'),
+        ],
+        corpusSize: 102,
+      );
+      final updated0 = baseline.copyWith(
+        rows: <ZfaFuzzOutcome>[
+          ZfaFuzzOutcome.fromTrusted(
+            probe: ZfaFuzzCase.fromTrusted(
+              id: 'id-alpha-3',
+              pointer: 'pointer-alpha-4',
+              category: 'category-alpha-5',
+              wire: <String, Object?>{'wireKey-alpha-7': 'wireValue-alpha-8'},
+              corpusIndex: 107,
+            ),
+            refused: true,
+          ),
+          ZfaFuzzOutcome.fromTrusted(
+            probe: ZfaFuzzCase.fromTrusted(
+              id: 'id-beta-8',
+              pointer: 'pointer-beta-9',
+              category: 'category-beta-10',
+              wire: <String, Object?>{'wireKey-alpha-11': 'wireValue-beta-13'},
+              corpusIndex: 211,
+            ),
+            refused: false,
+          ),
+        ],
+      );
       expect(
-        (emptyResult as BoundaryErr<ZfaFuzzReport>).violations.any(
+        updated0.rows,
+        equals(<ZfaFuzzOutcome>[
+          ZfaFuzzOutcome.fromTrusted(
+            probe: ZfaFuzzCase.fromTrusted(
+              id: 'id-alpha-3',
+              pointer: 'pointer-alpha-4',
+              category: 'category-alpha-5',
+              wire: <String, Object?>{'wireKey-alpha-7': 'wireValue-alpha-8'},
+              corpusIndex: 107,
+            ),
+            refused: true,
+          ),
+          ZfaFuzzOutcome.fromTrusted(
+            probe: ZfaFuzzCase.fromTrusted(
+              id: 'id-beta-8',
+              pointer: 'pointer-beta-9',
+              category: 'category-beta-10',
+              wire: <String, Object?>{'wireKey-alpha-11': 'wireValue-beta-13'},
+              corpusIndex: 211,
+            ),
+            refused: false,
+          ),
+        ]),
+      );
+      expect(updated0, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated0)));
+      expect(updated0 != baseline, isTrue);
+      expect(baseline != updated0, isTrue);
+      expect(updated0.hashCode, isNot(equals(baseline.hashCode)));
+      final updated1 = baseline.copyWith(
+        rejected: <ZfaFuzzRejection>[
+          ZfaFuzzRejection.fromTrusted(index: 103, reason: 'reason-alpha-4'),
+          ZfaFuzzRejection.fromTrusted(index: 205, reason: 'reason-beta-7'),
+        ],
+      );
+      expect(
+        updated1.rejected,
+        equals(<ZfaFuzzRejection>[
+          ZfaFuzzRejection.fromTrusted(index: 103, reason: 'reason-alpha-4'),
+          ZfaFuzzRejection.fromTrusted(index: 205, reason: 'reason-beta-7'),
+        ]),
+      );
+      expect(updated1, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated1)));
+      expect(updated1 != baseline, isTrue);
+      expect(baseline != updated1, isTrue);
+      expect(updated1.hashCode, isNot(equals(baseline.hashCode)));
+      final updated2 = baseline.copyWith(corpusSize: 202);
+      expect(updated2.corpusSize, equals(202));
+      expect(updated2, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated2)));
+      expect(updated2 != baseline, isTrue);
+      expect(baseline != updated2, isTrue);
+      expect(updated2.hashCode, isNot(equals(baseline.hashCode)));
+    });
+    test('names the offending pointer on a bad wire field', () {
+      final baseline = ZfaFuzzReport.fromTrusted(
+        rows: <ZfaFuzzOutcome>[
+          ZfaFuzzOutcome.fromTrusted(
+            probe: ZfaFuzzCase.fromTrusted(
+              id: 'id-alpha-3',
+              pointer: 'pointer-alpha-4',
+              category: 'category-alpha-5',
+              wire: <String, Object?>{'wireKey-alpha-7': 'wireValue-alpha-8'},
+              corpusIndex: 107,
+            ),
+            refused: true,
+          ),
+        ],
+        rejected: <ZfaFuzzRejection>[
+          ZfaFuzzRejection.fromTrusted(index: 103, reason: 'reason-alpha-4'),
+        ],
+        corpusSize: 102,
+      );
+      final validWire = baseline.toWire();
+      final bad0Wire = Map<String, Object?>.of(validWire);
+      bad0Wire['rows'] = Object();
+      final bad0 = ZfaFuzzReport.fromWire(bad0Wire);
+      expect(bad0.isOk, isFalse);
+      expect(bad0, isA<BoundaryErr<ZfaFuzzReport>>());
+      expect(
+        (bad0 as BoundaryErr<ZfaFuzzReport>).violations.any(
           (FieldViolation v) =>
               v.path == '/rows' && v.expected.isNotEmpty && v.actual.isNotEmpty,
         ),
         isTrue,
       );
-      expect(() => emptyResult.getOrThrow(), throwsStateError);
+      expect(() => bad0.getOrThrow(), throwsStateError);
+      final bad1Wire = Map<String, Object?>.of(validWire);
+      bad1Wire['rejected'] = Object();
+      final bad1 = ZfaFuzzReport.fromWire(bad1Wire);
+      expect(bad1.isOk, isFalse);
+      expect(bad1, isA<BoundaryErr<ZfaFuzzReport>>());
+      expect(
+        (bad1 as BoundaryErr<ZfaFuzzReport>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/rejected' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad1.getOrThrow(), throwsStateError);
+      final bad2Wire = Map<String, Object?>.of(validWire);
+      bad2Wire['corpusSize'] = Object();
+      final bad2 = ZfaFuzzReport.fromWire(bad2Wire);
+      expect(bad2.isOk, isFalse);
+      expect(bad2, isA<BoundaryErr<ZfaFuzzReport>>());
+      expect(
+        (bad2 as BoundaryErr<ZfaFuzzReport>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/corpusSize' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad2.getOrThrow(), throwsStateError);
+    });
+    test('describes every field with its own wire key and pointer', () {
+      expect(ZfaFuzzReportFields.rows.name, equals('rows'));
+      expect(ZfaFuzzReportFields.rows.jsonKey, equals('rows'));
+      expect(ZfaFuzzReportFields.rows.pointer, equals('/rows'));
+      expect(ZfaFuzzReportFields.rejected.name, equals('rejected'));
+      expect(ZfaFuzzReportFields.rejected.jsonKey, equals('rejected'));
+      expect(ZfaFuzzReportFields.rejected.pointer, equals('/rejected'));
+      expect(ZfaFuzzReportFields.corpusSize.name, equals('corpusSize'));
+      expect(ZfaFuzzReportFields.corpusSize.jsonKey, equals('corpusSize'));
+      expect(ZfaFuzzReportFields.corpusSize.pointer, equals('/corpusSize'));
+      expect(ZfaFuzzReportFields.all.length, 3);
+      expect(ZfaFuzzReportFields.all.first.name, equals('rows'));
+      expect(
+        ZfaFuzzReportFields.all.map((f) => f.name).toSet(),
+        equals(<String>{'rows', 'rejected', 'corpusSize'}),
+      );
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = ZfaFuzzReportMockData.single(seed: 3);
+      expect(seededOnce, equals(ZfaFuzzReportMockData.single(seed: 3)));
+      final seededList = ZfaFuzzReportMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(ZfaFuzzReportMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(ZfaFuzzReportMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(ZfaFuzzReportMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(ZfaFuzzReportMockData.single(seed: 3)),
+      );
+      expect(
+        ZfaFuzzReportMockData.single(seed: 3),
+        isNot(equals(ZfaFuzzReportMockData.single(seed: 9))),
+      );
     });
   });
 }

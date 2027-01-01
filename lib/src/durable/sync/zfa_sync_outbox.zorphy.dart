@@ -505,6 +505,37 @@ class ZfaOutboxEntryMockData {
   }
 }
 
+class ZfaOutboxEntryWireFixtures {
+  ZfaOutboxEntryWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaOutboxEntryMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('entryId'));
+    maps.add(Map<String, Object?>.of(base)..['entryId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('entityType'));
+    maps.add(Map<String, Object?>.of(base)..['entityType'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('entityKeyWire'));
+    maps.add(Map<String, Object?>.of(base)..['entityKeyWire'] = 'not-a-map');
+    maps.add(Map<String, Object?>.of(base)..remove('requestId'));
+    maps.add(Map<String, Object?>.of(base)..['requestId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('patchWire'));
+    maps.add(Map<String, Object?>.of(base)..['patchWire'] = 'not-a-map');
+    maps.add(Map<String, Object?>.of(base)..remove('createdAtMillis'));
+    maps.add(Map<String, Object?>.of(base)..['createdAtMillis'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..['attemptCount'] = 'not-an-int');
+    maps.add(
+      Map<String, Object?>.of(base)..['nextRetryAtMillis'] = 'not-an-int',
+    );
+    maps.add(Map<String, Object?>.of(base)..['lastError'] = 12345);
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -833,55 +864,130 @@ final class _ZfaOutboxEntryDescriptor
     implements ZorphyValueDescriptor<ZfaOutboxEntry> {
   const _ZfaOutboxEntryDescriptor._();
 
+  static final List<ZorphyDescriptorField<ZfaOutboxEntry, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ZfaOutboxEntry, Object?>(
+      'entryId',
+      (entity) => entity.entryId,
+      (entity, value) => entity.copyWith(entryId: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaOutboxEntry, Object?>(
+      'entityType',
+      (entity) => entity.entityType,
+      (entity, value) => entity.copyWith(entityType: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaOutboxEntry, Object?>(
+      'entityKeyWire',
+      (entity) => entity.entityKeyWire,
+      (entity, value) =>
+          entity.copyWith(entityKeyWire: value as Map<String, Object?>),
+    )),
+    (ZorphyDescriptorField<ZfaOutboxEntry, Object?>(
+      'requestId',
+      (entity) => entity.requestId,
+      (entity, value) => entity.copyWith(requestId: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaOutboxEntry, Object?>(
+      'patchWire',
+      (entity) => entity.patchWire,
+      (entity, value) =>
+          entity.copyWith(patchWire: value as Map<String, Object?>),
+    )),
+    (ZorphyDescriptorField<ZfaOutboxEntry, Object?>(
+      'createdAtMillis',
+      (entity) => entity.createdAtMillis,
+      (entity, value) => entity.copyWith(createdAtMillis: value as int),
+    )),
+    (ZorphyDescriptorField<ZfaOutboxEntry, Object?>(
+      'attemptCount',
+      (entity) => entity.attemptCount,
+      (entity, value) => entity.copyWith(attemptCount: value as int),
+    )),
+    (ZorphyDescriptorField<ZfaOutboxEntry, Object?>(
+      'nextRetryAtMillis',
+      (entity) => entity.nextRetryAtMillis,
+      (entity, value) => entity.copyWith(nextRetryAtMillis: value as int?),
+    )),
+    (ZorphyDescriptorField<ZfaOutboxEntry, Object?>(
+      'lastError',
+      (entity) => entity.lastError,
+      (entity, value) => entity.copyWith(lastError: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ZfaOutboxEntry.entryIdPointer,
+    ZfaOutboxEntry.entityTypePointer,
+    ZfaOutboxEntry.entityKeyWirePointer,
+    ZfaOutboxEntry.requestIdPointer,
+    ZfaOutboxEntry.patchWirePointer,
+    ZfaOutboxEntry.createdAtMillisPointer,
+    ZfaOutboxEntry.attemptCountPointer,
+    ZfaOutboxEntry.nextRetryAtMillisPointer,
+    ZfaOutboxEntry.lastErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ZfaOutboxEntry.entryIdPointer,
+    ZfaOutboxEntry.entityTypePointer,
+    ZfaOutboxEntry.entityKeyWirePointer,
+    ZfaOutboxEntry.requestIdPointer,
+    ZfaOutboxEntry.patchWirePointer,
+    ZfaOutboxEntry.createdAtMillisPointer,
+    ZfaOutboxEntry.attemptCountPointer,
+    ZfaOutboxEntry.nextRetryAtMillisPointer,
+    ZfaOutboxEntry.lastErrorPointer,
+  ];
+
   String get typeName {
     return 'ZfaOutboxEntry';
   }
 
-  List<Field<ZfaOutboxEntry, Object?>> get fields {
+  List<ZorphyDescriptorField<ZfaOutboxEntry, Object?>> get fields {
     return [
-      Field<ZfaOutboxEntry, Object?>(
+      ZorphyDescriptorField<ZfaOutboxEntry, Object?>(
         'entryId',
         (entity) => entity.entryId,
         (entity, value) => entity.copyWith(entryId: value as String),
       ),
-      Field<ZfaOutboxEntry, Object?>(
+      ZorphyDescriptorField<ZfaOutboxEntry, Object?>(
         'entityType',
         (entity) => entity.entityType,
         (entity, value) => entity.copyWith(entityType: value as String),
       ),
-      Field<ZfaOutboxEntry, Object?>(
+      ZorphyDescriptorField<ZfaOutboxEntry, Object?>(
         'entityKeyWire',
         (entity) => entity.entityKeyWire,
         (entity, value) =>
             entity.copyWith(entityKeyWire: value as Map<String, Object?>),
       ),
-      Field<ZfaOutboxEntry, Object?>(
+      ZorphyDescriptorField<ZfaOutboxEntry, Object?>(
         'requestId',
         (entity) => entity.requestId,
         (entity, value) => entity.copyWith(requestId: value as String),
       ),
-      Field<ZfaOutboxEntry, Object?>(
+      ZorphyDescriptorField<ZfaOutboxEntry, Object?>(
         'patchWire',
         (entity) => entity.patchWire,
         (entity, value) =>
             entity.copyWith(patchWire: value as Map<String, Object?>),
       ),
-      Field<ZfaOutboxEntry, Object?>(
+      ZorphyDescriptorField<ZfaOutboxEntry, Object?>(
         'createdAtMillis',
         (entity) => entity.createdAtMillis,
         (entity, value) => entity.copyWith(createdAtMillis: value as int),
       ),
-      Field<ZfaOutboxEntry, Object?>(
+      ZorphyDescriptorField<ZfaOutboxEntry, Object?>(
         'attemptCount',
         (entity) => entity.attemptCount,
         (entity, value) => entity.copyWith(attemptCount: value as int),
       ),
-      Field<ZfaOutboxEntry, Object?>(
+      ZorphyDescriptorField<ZfaOutboxEntry, Object?>(
         'nextRetryAtMillis',
         (entity) => entity.nextRetryAtMillis,
         (entity, value) => entity.copyWith(nextRetryAtMillis: value as int?),
       ),
-      Field<ZfaOutboxEntry, Object?>(
+      ZorphyDescriptorField<ZfaOutboxEntry, Object?>(
         'lastError',
         (entity) => entity.lastError,
         (entity, value) => entity.copyWith(lastError: value as String?),
@@ -900,12 +1006,26 @@ final class _ZfaOutboxEntryDescriptor
     return ZfaOutboxEntry.fromWire(raw, mode: mode);
   }
 
-  Field<ZfaOutboxEntry, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ZfaOutboxEntry, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaOutboxEntry, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

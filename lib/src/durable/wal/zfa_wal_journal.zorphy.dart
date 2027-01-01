@@ -250,7 +250,7 @@ final class ZfaWalRecord
     map['intentDigest'] = this.intentDigest;
     map['wirePayload'] = this.wirePayload;
     map['replaySafe'] = this.replaySafe;
-    map['status'] = this.status.name;
+    map['status'] = EnumName(this.status).name;
     return map;
   }
 
@@ -381,6 +381,29 @@ class ZfaWalRecordMockData {
 
   static List<ZfaWalRecord> list({int count = 10}) {
     return List<ZfaWalRecord>.generate(count, (index) => single(seed: index));
+  }
+}
+
+class ZfaWalRecordWireFixtures {
+  ZfaWalRecordWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaWalRecordMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('sequence'));
+    maps.add(Map<String, Object?>.of(base)..['sequence'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('intentName'));
+    maps.add(Map<String, Object?>.of(base)..['intentName'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('intentDigest'));
+    maps.add(Map<String, Object?>.of(base)..['intentDigest'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['wirePayload'] = 'not-a-map');
+    maps.add(Map<String, Object?>.of(base)..['replaySafe'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..remove('status'));
+    return maps;
   }
 }
 
@@ -620,39 +643,92 @@ final class _ZfaWalRecordDescriptor
     implements ZorphyValueDescriptor<ZfaWalRecord> {
   const _ZfaWalRecordDescriptor._();
 
+  static final List<ZorphyDescriptorField<ZfaWalRecord, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ZfaWalRecord, Object?>(
+      'sequence',
+      (entity) => entity.sequence,
+      (entity, value) => entity.copyWith(sequence: value as int),
+    )),
+    (ZorphyDescriptorField<ZfaWalRecord, Object?>(
+      'intentName',
+      (entity) => entity.intentName,
+      (entity, value) => entity.copyWith(intentName: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaWalRecord, Object?>(
+      'intentDigest',
+      (entity) => entity.intentDigest,
+      (entity, value) => entity.copyWith(intentDigest: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaWalRecord, Object?>(
+      'wirePayload',
+      (entity) => entity.wirePayload,
+      (entity, value) =>
+          entity.copyWith(wirePayload: value as Map<String, Object?>),
+    )),
+    (ZorphyDescriptorField<ZfaWalRecord, Object?>(
+      'replaySafe',
+      (entity) => entity.replaySafe,
+      (entity, value) => entity.copyWith(replaySafe: value as bool),
+    )),
+    (ZorphyDescriptorField<ZfaWalRecord, Object?>(
+      'status',
+      (entity) => entity.status,
+      (entity, value) => entity.copyWith(status: value as ZfaWalStatus),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ZfaWalRecord.sequencePointer,
+    ZfaWalRecord.intentNamePointer,
+    ZfaWalRecord.intentDigestPointer,
+    ZfaWalRecord.wirePayloadPointer,
+    ZfaWalRecord.replaySafePointer,
+    ZfaWalRecord.statusPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ZfaWalRecord.sequencePointer,
+    ZfaWalRecord.intentNamePointer,
+    ZfaWalRecord.intentDigestPointer,
+    ZfaWalRecord.wirePayloadPointer,
+    ZfaWalRecord.replaySafePointer,
+    ZfaWalRecord.statusPointer,
+  ];
+
   String get typeName {
     return 'ZfaWalRecord';
   }
 
-  List<Field<ZfaWalRecord, Object?>> get fields {
+  List<ZorphyDescriptorField<ZfaWalRecord, Object?>> get fields {
     return [
-      Field<ZfaWalRecord, Object?>(
+      ZorphyDescriptorField<ZfaWalRecord, Object?>(
         'sequence',
         (entity) => entity.sequence,
         (entity, value) => entity.copyWith(sequence: value as int),
       ),
-      Field<ZfaWalRecord, Object?>(
+      ZorphyDescriptorField<ZfaWalRecord, Object?>(
         'intentName',
         (entity) => entity.intentName,
         (entity, value) => entity.copyWith(intentName: value as String),
       ),
-      Field<ZfaWalRecord, Object?>(
+      ZorphyDescriptorField<ZfaWalRecord, Object?>(
         'intentDigest',
         (entity) => entity.intentDigest,
         (entity, value) => entity.copyWith(intentDigest: value as String),
       ),
-      Field<ZfaWalRecord, Object?>(
+      ZorphyDescriptorField<ZfaWalRecord, Object?>(
         'wirePayload',
         (entity) => entity.wirePayload,
         (entity, value) =>
             entity.copyWith(wirePayload: value as Map<String, Object?>),
       ),
-      Field<ZfaWalRecord, Object?>(
+      ZorphyDescriptorField<ZfaWalRecord, Object?>(
         'replaySafe',
         (entity) => entity.replaySafe,
         (entity, value) => entity.copyWith(replaySafe: value as bool),
       ),
-      Field<ZfaWalRecord, Object?>(
+      ZorphyDescriptorField<ZfaWalRecord, Object?>(
         'status',
         (entity) => entity.status,
         (entity, value) => entity.copyWith(status: value as ZfaWalStatus),
@@ -671,12 +747,26 @@ final class _ZfaWalRecordDescriptor
     return ZfaWalRecord.fromWire(raw, mode: mode);
   }
 
-  Field<ZfaWalRecord, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ZfaWalRecord, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaWalRecord, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

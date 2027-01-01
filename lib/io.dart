@@ -24,4 +24,4 @@ export 'durable.dart';
 export 'src/di/zfa_container.dart';
 export 'src/di/process_idempotency_owner_provider.dart';
 
-export 'package:zorphy_annotation/zorphy_annotation.dart' hide Field;
+export 'package:zorphy_annotation/zorphy_annotation.dart';

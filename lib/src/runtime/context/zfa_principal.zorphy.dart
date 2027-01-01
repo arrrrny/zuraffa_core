@@ -177,7 +177,7 @@ final class ZfaPrincipal
     }
     final map = <String, Object?>{};
     map['id'] = this.id;
-    map['kind'] = this.kind.name;
+    map['kind'] = EnumName(this.kind).name;
     map['scopes'] = this.scopes;
     return map;
   }
@@ -273,6 +273,22 @@ class ZfaPrincipalMockData {
 
   static List<ZfaPrincipal> list({int count = 10}) {
     return List<ZfaPrincipal>.generate(count, (index) => single(seed: index));
+  }
+}
+
+class ZfaPrincipalWireFixtures {
+  ZfaPrincipalWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaPrincipalMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['scopes'] = 'not-a-list');
+    return maps;
   }
 }
 
@@ -424,23 +440,54 @@ final class _ZfaPrincipalDescriptor
     implements ZorphyValueDescriptor<ZfaPrincipal> {
   const _ZfaPrincipalDescriptor._();
 
+  static final List<ZorphyDescriptorField<ZfaPrincipal, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ZfaPrincipal, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaPrincipal, Object?>(
+      'kind',
+      (entity) => entity.kind,
+      (entity, value) => entity.copyWith(kind: value as ZfaPrincipalKind),
+    )),
+    (ZorphyDescriptorField<ZfaPrincipal, Object?>(
+      'scopes',
+      (entity) => entity.scopes,
+      (entity, value) => entity.copyWith(scopes: value as List<String>),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ZfaPrincipal.idPointer,
+    ZfaPrincipal.kindPointer,
+    ZfaPrincipal.scopesPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ZfaPrincipal.idPointer,
+    ZfaPrincipal.kindPointer,
+    ZfaPrincipal.scopesPointer,
+  ];
+
   String get typeName {
     return 'ZfaPrincipal';
   }
 
-  List<Field<ZfaPrincipal, Object?>> get fields {
+  List<ZorphyDescriptorField<ZfaPrincipal, Object?>> get fields {
     return [
-      Field<ZfaPrincipal, Object?>(
+      ZorphyDescriptorField<ZfaPrincipal, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<ZfaPrincipal, Object?>(
+      ZorphyDescriptorField<ZfaPrincipal, Object?>(
         'kind',
         (entity) => entity.kind,
         (entity, value) => entity.copyWith(kind: value as ZfaPrincipalKind),
       ),
-      Field<ZfaPrincipal, Object?>(
+      ZorphyDescriptorField<ZfaPrincipal, Object?>(
         'scopes',
         (entity) => entity.scopes,
         (entity, value) => entity.copyWith(scopes: value as List<String>),
@@ -459,12 +506,26 @@ final class _ZfaPrincipalDescriptor
     return ZfaPrincipal.fromWire(raw, mode: mode);
   }
 
-  Field<ZfaPrincipal, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ZfaPrincipal, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaPrincipal, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

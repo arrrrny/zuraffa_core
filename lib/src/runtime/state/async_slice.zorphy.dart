@@ -540,7 +540,7 @@ final class AsyncSliceReady<T> extends AsyncSlice<T>
           }
           if (e == null) return null;
           if (e is DateTime) return e.toIso8601String();
-          if (e is Enum) return e.name;
+          if (e is Enum) return EnumName(e).name;
           if (e is BigInt || e is Uri) return e.toString();
           if (e is num || e is bool || e is String) return e;
           if (e is ZorphyPolymorphicBase)
@@ -776,7 +776,7 @@ final class AsyncSliceFailed<T> extends AsyncSlice<T>
             }
             if (e == null) return null;
             if (e is DateTime) return e.toIso8601String();
-            if (e is Enum) return e.name;
+            if (e is Enum) return EnumName(e).name;
             if (e is BigInt || e is Uri) return e.toString();
             if (e is num || e is bool || e is String) return e;
             if (e is ZorphyPolymorphicBase)

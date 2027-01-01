@@ -275,7 +275,7 @@ final class ZfaBackgroundSchedule
     map['requiresNetwork'] = this.requiresNetwork;
     map['requiresUnmetered'] = this.requiresUnmetered;
     map['requiresCharging'] = this.requiresCharging;
-    map['backoffPolicy'] = this.backoffPolicy.name;
+    map['backoffPolicy'] = EnumName(this.backoffPolicy).name;
     return map;
   }
 
@@ -449,6 +449,32 @@ class ZfaBackgroundScheduleMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class ZfaBackgroundScheduleWireFixtures {
+  ZfaBackgroundScheduleWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaBackgroundScheduleMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('taskName'));
+    maps.add(Map<String, Object?>.of(base)..['taskName'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('interval'));
+    maps.add(Map<String, Object?>.of(base)..['requiresNetwork'] = 'not-a-bool');
+    maps.add(
+      Map<String, Object?>.of(base)..['requiresUnmetered'] = 'not-a-bool',
+    );
+    maps.add(
+      Map<String, Object?>.of(base)..['requiresCharging'] = 'not-a-bool',
+    );
+    return maps;
   }
 }
 
@@ -763,48 +789,115 @@ final class _ZfaBackgroundScheduleDescriptor
     implements ZorphyValueDescriptor<ZfaBackgroundSchedule> {
   const _ZfaBackgroundScheduleDescriptor._();
 
+  static final List<ZorphyDescriptorField<ZfaBackgroundSchedule, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ZfaBackgroundSchedule, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaBackgroundSchedule, Object?>(
+      'taskName',
+      (entity) => entity.taskName,
+      (entity, value) => entity.copyWith(taskName: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaBackgroundSchedule, Object?>(
+      'interval',
+      (entity) => entity.interval,
+      (entity, value) => entity.copyWith(interval: value as Duration),
+    )),
+    (ZorphyDescriptorField<ZfaBackgroundSchedule, Object?>(
+      'initialDelay',
+      (entity) => entity.initialDelay,
+      (entity, value) => entity.copyWith(initialDelay: value as Duration),
+    )),
+    (ZorphyDescriptorField<ZfaBackgroundSchedule, Object?>(
+      'requiresNetwork',
+      (entity) => entity.requiresNetwork,
+      (entity, value) => entity.copyWith(requiresNetwork: value as bool),
+    )),
+    (ZorphyDescriptorField<ZfaBackgroundSchedule, Object?>(
+      'requiresUnmetered',
+      (entity) => entity.requiresUnmetered,
+      (entity, value) => entity.copyWith(requiresUnmetered: value as bool),
+    )),
+    (ZorphyDescriptorField<ZfaBackgroundSchedule, Object?>(
+      'requiresCharging',
+      (entity) => entity.requiresCharging,
+      (entity, value) => entity.copyWith(requiresCharging: value as bool),
+    )),
+    (ZorphyDescriptorField<ZfaBackgroundSchedule, Object?>(
+      'backoffPolicy',
+      (entity) => entity.backoffPolicy,
+      (entity, value) =>
+          entity.copyWith(backoffPolicy: value as ZfaBackgroundBackoffPolicy),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ZfaBackgroundSchedule.idPointer,
+    ZfaBackgroundSchedule.taskNamePointer,
+    ZfaBackgroundSchedule.intervalPointer,
+    ZfaBackgroundSchedule.initialDelayPointer,
+    ZfaBackgroundSchedule.requiresNetworkPointer,
+    ZfaBackgroundSchedule.requiresUnmeteredPointer,
+    ZfaBackgroundSchedule.requiresChargingPointer,
+    ZfaBackgroundSchedule.backoffPolicyPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ZfaBackgroundSchedule.idPointer,
+    ZfaBackgroundSchedule.taskNamePointer,
+    ZfaBackgroundSchedule.intervalPointer,
+    ZfaBackgroundSchedule.initialDelayPointer,
+    ZfaBackgroundSchedule.requiresNetworkPointer,
+    ZfaBackgroundSchedule.requiresUnmeteredPointer,
+    ZfaBackgroundSchedule.requiresChargingPointer,
+    ZfaBackgroundSchedule.backoffPolicyPointer,
+  ];
+
   String get typeName {
     return 'ZfaBackgroundSchedule';
   }
 
-  List<Field<ZfaBackgroundSchedule, Object?>> get fields {
+  List<ZorphyDescriptorField<ZfaBackgroundSchedule, Object?>> get fields {
     return [
-      Field<ZfaBackgroundSchedule, Object?>(
+      ZorphyDescriptorField<ZfaBackgroundSchedule, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<ZfaBackgroundSchedule, Object?>(
+      ZorphyDescriptorField<ZfaBackgroundSchedule, Object?>(
         'taskName',
         (entity) => entity.taskName,
         (entity, value) => entity.copyWith(taskName: value as String),
       ),
-      Field<ZfaBackgroundSchedule, Object?>(
+      ZorphyDescriptorField<ZfaBackgroundSchedule, Object?>(
         'interval',
         (entity) => entity.interval,
         (entity, value) => entity.copyWith(interval: value as Duration),
       ),
-      Field<ZfaBackgroundSchedule, Object?>(
+      ZorphyDescriptorField<ZfaBackgroundSchedule, Object?>(
         'initialDelay',
         (entity) => entity.initialDelay,
         (entity, value) => entity.copyWith(initialDelay: value as Duration),
       ),
-      Field<ZfaBackgroundSchedule, Object?>(
+      ZorphyDescriptorField<ZfaBackgroundSchedule, Object?>(
         'requiresNetwork',
         (entity) => entity.requiresNetwork,
         (entity, value) => entity.copyWith(requiresNetwork: value as bool),
       ),
-      Field<ZfaBackgroundSchedule, Object?>(
+      ZorphyDescriptorField<ZfaBackgroundSchedule, Object?>(
         'requiresUnmetered',
         (entity) => entity.requiresUnmetered,
         (entity, value) => entity.copyWith(requiresUnmetered: value as bool),
       ),
-      Field<ZfaBackgroundSchedule, Object?>(
+      ZorphyDescriptorField<ZfaBackgroundSchedule, Object?>(
         'requiresCharging',
         (entity) => entity.requiresCharging,
         (entity, value) => entity.copyWith(requiresCharging: value as bool),
       ),
-      Field<ZfaBackgroundSchedule, Object?>(
+      ZorphyDescriptorField<ZfaBackgroundSchedule, Object?>(
         'backoffPolicy',
         (entity) => entity.backoffPolicy,
         (entity, value) =>
@@ -824,12 +917,25 @@ final class _ZfaBackgroundScheduleDescriptor
     return ZfaBackgroundSchedule.fromWire(raw, mode: mode);
   }
 
-  Field<ZfaBackgroundSchedule, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ZfaBackgroundSchedule, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaBackgroundSchedule, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

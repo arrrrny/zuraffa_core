@@ -299,8 +299,8 @@ final class ZfaIdempotencyRecord
     map['requestId'] = this.requestId;
     map['ownerId'] = this.ownerId;
     map['leaseExpiresAtMillis'] = this.leaseExpiresAtMillis;
-    map['status'] = this.status.name;
-    map['replayPolicy'] = this.replayPolicy.name;
+    map['status'] = EnumName(this.status).name;
+    map['replayPolicy'] = EnumName(this.replayPolicy).name;
     final _wireOutput = this.wireOutput;
     if (_wireOutput != null) {
       map['wireOutput'] = _wireOutput;
@@ -470,6 +470,35 @@ class ZfaIdempotencyRecordMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class ZfaIdempotencyRecordWireFixtures {
+  ZfaIdempotencyRecordWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaIdempotencyRecordMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('requestId'));
+    maps.add(Map<String, Object?>.of(base)..['requestId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('ownerId'));
+    maps.add(Map<String, Object?>.of(base)..['ownerId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('leaseExpiresAtMillis'));
+    maps.add(
+      Map<String, Object?>.of(base)..['leaseExpiresAtMillis'] = 'not-an-int',
+    );
+    maps.add(Map<String, Object?>.of(base)..remove('status'));
+    maps.add(Map<String, Object?>.of(base)..remove('replayPolicy'));
+    maps.add(Map<String, Object?>.of(base)..['wireOutput'] = 'not-a-map');
+    maps.add(Map<String, Object?>.of(base)..['partialOutput'] = 'not-a-map');
+    maps.add(
+      Map<String, Object?>.of(base)..['completedAtMillis'] = 'not-an-int',
+    );
+    return maps;
   }
 }
 
@@ -800,52 +829,121 @@ final class _ZfaIdempotencyRecordDescriptor
     implements ZorphyValueDescriptor<ZfaIdempotencyRecord> {
   const _ZfaIdempotencyRecordDescriptor._();
 
+  static final List<ZorphyDescriptorField<ZfaIdempotencyRecord, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ZfaIdempotencyRecord, Object?>(
+      'requestId',
+      (entity) => entity.requestId,
+      (entity, value) => entity.copyWith(requestId: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaIdempotencyRecord, Object?>(
+      'ownerId',
+      (entity) => entity.ownerId,
+      (entity, value) => entity.copyWith(ownerId: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaIdempotencyRecord, Object?>(
+      'leaseExpiresAtMillis',
+      (entity) => entity.leaseExpiresAtMillis,
+      (entity, value) => entity.copyWith(leaseExpiresAtMillis: value as int),
+    )),
+    (ZorphyDescriptorField<ZfaIdempotencyRecord, Object?>(
+      'status',
+      (entity) => entity.status,
+      (entity, value) => entity.copyWith(status: value as ZfaIdempotencyStatus),
+    )),
+    (ZorphyDescriptorField<ZfaIdempotencyRecord, Object?>(
+      'replayPolicy',
+      (entity) => entity.replayPolicy,
+      (entity, value) =>
+          entity.copyWith(replayPolicy: value as ZfaReplayPolicy),
+    )),
+    (ZorphyDescriptorField<ZfaIdempotencyRecord, Object?>(
+      'wireOutput',
+      (entity) => entity.wireOutput,
+      (entity, value) =>
+          entity.copyWith(wireOutput: value as Map<String, Object?>?),
+    )),
+    (ZorphyDescriptorField<ZfaIdempotencyRecord, Object?>(
+      'partialOutput',
+      (entity) => entity.partialOutput,
+      (entity, value) =>
+          entity.copyWith(partialOutput: value as Map<String, Object?>?),
+    )),
+    (ZorphyDescriptorField<ZfaIdempotencyRecord, Object?>(
+      'completedAtMillis',
+      (entity) => entity.completedAtMillis,
+      (entity, value) => entity.copyWith(completedAtMillis: value as int?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ZfaIdempotencyRecord.requestIdPointer,
+    ZfaIdempotencyRecord.ownerIdPointer,
+    ZfaIdempotencyRecord.leaseExpiresAtMillisPointer,
+    ZfaIdempotencyRecord.statusPointer,
+    ZfaIdempotencyRecord.replayPolicyPointer,
+    ZfaIdempotencyRecord.wireOutputPointer,
+    ZfaIdempotencyRecord.partialOutputPointer,
+    ZfaIdempotencyRecord.completedAtMillisPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ZfaIdempotencyRecord.requestIdPointer,
+    ZfaIdempotencyRecord.ownerIdPointer,
+    ZfaIdempotencyRecord.leaseExpiresAtMillisPointer,
+    ZfaIdempotencyRecord.statusPointer,
+    ZfaIdempotencyRecord.replayPolicyPointer,
+    ZfaIdempotencyRecord.wireOutputPointer,
+    ZfaIdempotencyRecord.partialOutputPointer,
+    ZfaIdempotencyRecord.completedAtMillisPointer,
+  ];
+
   String get typeName {
     return 'ZfaIdempotencyRecord';
   }
 
-  List<Field<ZfaIdempotencyRecord, Object?>> get fields {
+  List<ZorphyDescriptorField<ZfaIdempotencyRecord, Object?>> get fields {
     return [
-      Field<ZfaIdempotencyRecord, Object?>(
+      ZorphyDescriptorField<ZfaIdempotencyRecord, Object?>(
         'requestId',
         (entity) => entity.requestId,
         (entity, value) => entity.copyWith(requestId: value as String),
       ),
-      Field<ZfaIdempotencyRecord, Object?>(
+      ZorphyDescriptorField<ZfaIdempotencyRecord, Object?>(
         'ownerId',
         (entity) => entity.ownerId,
         (entity, value) => entity.copyWith(ownerId: value as String),
       ),
-      Field<ZfaIdempotencyRecord, Object?>(
+      ZorphyDescriptorField<ZfaIdempotencyRecord, Object?>(
         'leaseExpiresAtMillis',
         (entity) => entity.leaseExpiresAtMillis,
         (entity, value) => entity.copyWith(leaseExpiresAtMillis: value as int),
       ),
-      Field<ZfaIdempotencyRecord, Object?>(
+      ZorphyDescriptorField<ZfaIdempotencyRecord, Object?>(
         'status',
         (entity) => entity.status,
         (entity, value) =>
             entity.copyWith(status: value as ZfaIdempotencyStatus),
       ),
-      Field<ZfaIdempotencyRecord, Object?>(
+      ZorphyDescriptorField<ZfaIdempotencyRecord, Object?>(
         'replayPolicy',
         (entity) => entity.replayPolicy,
         (entity, value) =>
             entity.copyWith(replayPolicy: value as ZfaReplayPolicy),
       ),
-      Field<ZfaIdempotencyRecord, Object?>(
+      ZorphyDescriptorField<ZfaIdempotencyRecord, Object?>(
         'wireOutput',
         (entity) => entity.wireOutput,
         (entity, value) =>
             entity.copyWith(wireOutput: value as Map<String, Object?>?),
       ),
-      Field<ZfaIdempotencyRecord, Object?>(
+      ZorphyDescriptorField<ZfaIdempotencyRecord, Object?>(
         'partialOutput',
         (entity) => entity.partialOutput,
         (entity, value) =>
             entity.copyWith(partialOutput: value as Map<String, Object?>?),
       ),
-      Field<ZfaIdempotencyRecord, Object?>(
+      ZorphyDescriptorField<ZfaIdempotencyRecord, Object?>(
         'completedAtMillis',
         (entity) => entity.completedAtMillis,
         (entity, value) => entity.copyWith(completedAtMillis: value as int?),
@@ -864,12 +962,25 @@ final class _ZfaIdempotencyRecordDescriptor
     return ZfaIdempotencyRecord.fromWire(raw, mode: mode);
   }
 
-  Field<ZfaIdempotencyRecord, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ZfaIdempotencyRecord, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaIdempotencyRecord, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

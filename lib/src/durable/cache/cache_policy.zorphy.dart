@@ -26,6 +26,9 @@ sealed class CachePolicy
   const factory CachePolicy.staleWhileRevalidate({required Duration maxAge}) =
       StaleWhileRevalidatePolicy.fromTrusted;
 
+  static const ZorphyValueDescriptor<CachePolicy> descriptor =
+      _CachePolicyDescriptor._();
+
   static const String ttlPointer = '/ttl';
 
   static const String maxAgePointer = '/maxAge';
@@ -158,6 +161,9 @@ final class NoCachePolicy extends CachePolicy
   const NoCachePolicy.fromTrusted();
 
   const NoCachePolicy();
+
+  static const ZorphyValueDescriptor<NoCachePolicy> descriptor =
+      _NoCachePolicyDescriptor._();
 
   NoCachePolicyCopyWith get copyWith => _NoCachePolicyCopyWith(this);
 
@@ -305,6 +311,9 @@ final class CacheFirstPolicy extends CachePolicy
   final Duration? ttl;
 
   static const CacheFirstPolicyLenses lenses = CacheFirstPolicyLenses();
+
+  static const ZorphyValueDescriptor<CacheFirstPolicy> descriptor =
+      _CacheFirstPolicyDescriptor._();
 
   static const String ttlPointer = '/ttl';
 
@@ -475,6 +484,9 @@ final class NetworkFirstPolicy extends CachePolicy
 
   static const NetworkFirstPolicyLenses lenses = NetworkFirstPolicyLenses();
 
+  static const ZorphyValueDescriptor<NetworkFirstPolicy> descriptor =
+      _NetworkFirstPolicyDescriptor._();
+
   static const String ttlPointer = '/ttl';
 
   NetworkFirstPolicyCopyWith get copyWith => _NetworkFirstPolicyCopyWith(this);
@@ -644,6 +656,9 @@ final class StaleWhileRevalidatePolicy extends CachePolicy
 
   static const StaleWhileRevalidatePolicyLenses lenses =
       StaleWhileRevalidatePolicyLenses();
+
+  static const ZorphyValueDescriptor<StaleWhileRevalidatePolicy> descriptor =
+      _StaleWhileRevalidatePolicyDescriptor._();
 
   static const String maxAgePointer = '/maxAge';
 
@@ -823,6 +838,28 @@ class CachePolicyMockData {
   }
 }
 
+class CachePolicyWireFixtures {
+  CachePolicyWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return CachePolicyMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..remove('kind'),
+    ); // missing discriminator
+    maps.add(
+      Map<String, Object?>.of(base)..['kind'] = '__unknown_discriminator__',
+    ); // unknown discriminator
+    final base3 = validMap(seed: 3);
+    maps.add(Map<String, Object?>.of(base3)..remove('maxAge'));
+    return maps;
+  }
+}
+
 class NoCachePolicyMockData {
   NoCachePolicyMockData._();
 
@@ -840,6 +877,19 @@ class NoCachePolicyMockData {
 
   static List<NoCachePolicy> list({int count = 10}) {
     return List<NoCachePolicy>.generate(count, (index) => single(seed: index));
+  }
+}
+
+class NoCachePolicyWireFixtures {
+  NoCachePolicyWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return NoCachePolicyMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final maps = <Map<String, Object?>>[];
+    return maps;
   }
 }
 
@@ -866,6 +916,19 @@ class CacheFirstPolicyMockData {
   }
 }
 
+class CacheFirstPolicyWireFixtures {
+  CacheFirstPolicyWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return CacheFirstPolicyMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final maps = <Map<String, Object?>>[];
+    return maps;
+  }
+}
+
 class NetworkFirstPolicyMockData {
   NetworkFirstPolicyMockData._();
 
@@ -886,6 +949,19 @@ class NetworkFirstPolicyMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class NetworkFirstPolicyWireFixtures {
+  NetworkFirstPolicyWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return NetworkFirstPolicyMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final maps = <Map<String, Object?>>[];
+    return maps;
   }
 }
 
@@ -914,6 +990,21 @@ class StaleWhileRevalidatePolicyMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class StaleWhileRevalidatePolicyWireFixtures {
+  StaleWhileRevalidatePolicyWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return StaleWhileRevalidatePolicyMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('maxAge'));
+    return maps;
   }
 }
 
@@ -1068,6 +1159,328 @@ abstract final class StaleWhileRevalidatePolicyFields {
   ) => root.copyWith(maxAge: value);
 }
 
+/// The reflection-free value descriptor for [NoCachePolicy] (arrrrny/zorphy#1167).
+final class _NoCachePolicyDescriptor
+    implements ZorphyValueDescriptor<NoCachePolicy> {
+  const _NoCachePolicyDescriptor._();
+
+  static final List<ZorphyDescriptorField<NoCachePolicy, Object?>>
+  _descriptorAllFields = [];
+
+  static final List<String> _descriptorPointers = [];
+
+  static final List<String> _descriptorWirePointers = [];
+
+  String get typeName {
+    return 'NoCachePolicy';
+  }
+
+  List<ZorphyDescriptorField<NoCachePolicy, Object?>> get fields {
+    return [];
+  }
+
+  Map<String, Object?> toWire(NoCachePolicy entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<NoCachePolicy> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return NoCachePolicy.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<NoCachePolicy, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<NoCachePolicy, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [CacheFirstPolicy] (arrrrny/zorphy#1167).
+final class _CacheFirstPolicyDescriptor
+    implements ZorphyValueDescriptor<CacheFirstPolicy> {
+  const _CacheFirstPolicyDescriptor._();
+
+  static final List<ZorphyDescriptorField<CacheFirstPolicy, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<CacheFirstPolicy, Object?>(
+      'ttl',
+      (entity) => entity.ttl,
+      (entity, value) => entity.copyWith(ttl: value as Duration?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [CacheFirstPolicy.ttlPointer];
+
+  static final List<String> _descriptorWirePointers = [
+    CacheFirstPolicy.ttlPointer,
+  ];
+
+  String get typeName {
+    return 'CacheFirstPolicy';
+  }
+
+  List<ZorphyDescriptorField<CacheFirstPolicy, Object?>> get fields {
+    return [
+      ZorphyDescriptorField<CacheFirstPolicy, Object?>(
+        'ttl',
+        (entity) => entity.ttl,
+        (entity, value) => entity.copyWith(ttl: value as Duration?),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(CacheFirstPolicy entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<CacheFirstPolicy> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return CacheFirstPolicy.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<CacheFirstPolicy, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<CacheFirstPolicy, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [NetworkFirstPolicy] (arrrrny/zorphy#1167).
+final class _NetworkFirstPolicyDescriptor
+    implements ZorphyValueDescriptor<NetworkFirstPolicy> {
+  const _NetworkFirstPolicyDescriptor._();
+
+  static final List<ZorphyDescriptorField<NetworkFirstPolicy, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<NetworkFirstPolicy, Object?>(
+      'ttl',
+      (entity) => entity.ttl,
+      (entity, value) => entity.copyWith(ttl: value as Duration?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    NetworkFirstPolicy.ttlPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    NetworkFirstPolicy.ttlPointer,
+  ];
+
+  String get typeName {
+    return 'NetworkFirstPolicy';
+  }
+
+  List<ZorphyDescriptorField<NetworkFirstPolicy, Object?>> get fields {
+    return [
+      ZorphyDescriptorField<NetworkFirstPolicy, Object?>(
+        'ttl',
+        (entity) => entity.ttl,
+        (entity, value) => entity.copyWith(ttl: value as Duration?),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(NetworkFirstPolicy entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<NetworkFirstPolicy> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return NetworkFirstPolicy.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<NetworkFirstPolicy, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<NetworkFirstPolicy, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [StaleWhileRevalidatePolicy] (arrrrny/zorphy#1167).
+final class _StaleWhileRevalidatePolicyDescriptor
+    implements ZorphyValueDescriptor<StaleWhileRevalidatePolicy> {
+  const _StaleWhileRevalidatePolicyDescriptor._();
+
+  static final List<ZorphyDescriptorField<StaleWhileRevalidatePolicy, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<StaleWhileRevalidatePolicy, Object?>(
+      'maxAge',
+      (entity) => entity.maxAge,
+      (entity, value) => entity.copyWith(maxAge: value as Duration),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    StaleWhileRevalidatePolicy.maxAgePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    StaleWhileRevalidatePolicy.maxAgePointer,
+  ];
+
+  String get typeName {
+    return 'StaleWhileRevalidatePolicy';
+  }
+
+  List<ZorphyDescriptorField<StaleWhileRevalidatePolicy, Object?>> get fields {
+    return [
+      ZorphyDescriptorField<StaleWhileRevalidatePolicy, Object?>(
+        'maxAge',
+        (entity) => entity.maxAge,
+        (entity, value) => entity.copyWith(maxAge: value as Duration),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(StaleWhileRevalidatePolicy entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<StaleWhileRevalidatePolicy> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return StaleWhileRevalidatePolicy.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<StaleWhileRevalidatePolicy, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<StaleWhileRevalidatePolicy, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [CachePolicy] (arrrrny/zorphy#1167).
+final class _CachePolicyDescriptor
+    implements ZorphyValueDescriptor<CachePolicy> {
+  const _CachePolicyDescriptor._();
+
+  static final List<ZorphyDescriptorField<CachePolicy, Object?>>
+  _descriptorAllFields = [];
+
+  static final List<String> _descriptorPointers = [];
+
+  static final List<String> _descriptorWirePointers = [];
+
+  String get typeName {
+    return 'CachePolicy';
+  }
+
+  List<ZorphyDescriptorField<CachePolicy, Object?>> get fields {
+    return [];
+  }
+
+  Map<String, Object?> toWire(CachePolicy entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<CachePolicy> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return CachePolicy.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<CachePolicy, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<CachePolicy, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
 extension CachePolicyWhenE on CachePolicy {
   T when<T>({
     required T Function(NoCachePolicy) noCachePolicy,
@@ -1176,35 +1589,63 @@ extension StaleWhileRevalidatePolicyMorphing on StaleWhileRevalidatePolicy {
 final class CachePolicyWireCodecs {
   CachePolicyWireCodecs._();
 
-  static final ZorphyWireCodecTable<CachePolicy> table =
-      ZorphyWireCodecTable<CachePolicy>(<ZorphyWireCodecEntry<CachePolicy>>[
-        ZorphyWireCodecEntry<CachePolicy>(
-          typeName: 'no_cache_policy',
-          matches: (Object? value) => value is NoCachePolicy,
-          encode: (CachePolicy value) => value.toWire(),
-          decode: (Map<String, Object?> wire) =>
-              NoCachePolicy.fromWire(wire).valueOrNull,
-        ),
-        ZorphyWireCodecEntry<CachePolicy>(
-          typeName: 'cache_first_policy',
-          matches: (Object? value) => value is CacheFirstPolicy,
-          encode: (CachePolicy value) => value.toWire(),
-          decode: (Map<String, Object?> wire) =>
-              CacheFirstPolicy.fromWire(wire).valueOrNull,
-        ),
-        ZorphyWireCodecEntry<CachePolicy>(
-          typeName: 'network_first_policy',
-          matches: (Object? value) => value is NetworkFirstPolicy,
-          encode: (CachePolicy value) => value.toWire(),
-          decode: (Map<String, Object?> wire) =>
-              NetworkFirstPolicy.fromWire(wire).valueOrNull,
-        ),
-        ZorphyWireCodecEntry<CachePolicy>(
-          typeName: 'stale_while_revalidate_policy',
-          matches: (Object? value) => value is StaleWhileRevalidatePolicy,
-          encode: (CachePolicy value) => value.toWire(),
-          decode: (Map<String, Object?> wire) =>
-              StaleWhileRevalidatePolicy.fromWire(wire).valueOrNull,
-        ),
-      ]);
+  static final ZorphyWireCodecTable<CachePolicy>
+  table = ZorphyWireCodecTable<CachePolicy>(<ZorphyWireCodecEntry<CachePolicy>>[
+    ZorphyWireCodecEntry<CachePolicy>(
+      typeName: 'no_cache_policy',
+      matches: (Object? value) => value is NoCachePolicy,
+      encode: (CachePolicy value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          NoCachePolicy.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              NoCachePolicy.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<CachePolicy>(
+      typeName: 'cache_first_policy',
+      matches: (Object? value) => value is CacheFirstPolicy,
+      encode: (CachePolicy value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          CacheFirstPolicy.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              CacheFirstPolicy.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<CachePolicy>(
+      typeName: 'network_first_policy',
+      matches: (Object? value) => value is NetworkFirstPolicy,
+      encode: (CachePolicy value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          NetworkFirstPolicy.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              NetworkFirstPolicy.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<CachePolicy>(
+      typeName: 'stale_while_revalidate_policy',
+      matches: (Object? value) => value is StaleWhileRevalidatePolicy,
+      encode: (CachePolicy value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          StaleWhileRevalidatePolicy.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              StaleWhileRevalidatePolicy.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+  ]);
 }

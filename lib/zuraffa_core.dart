@@ -29,12 +29,12 @@ export 'src/di/process_idempotency_owner_provider.dart';
 // facade imports only this barrel and uses these annotation-package types in
 // its public API, so the barrel re-exports the curated zorphy_annotation
 // surface. The DI half of #564 landed with #562 (commit 702f3ab).
-// Issue #881: re-export zorphy_annotation's `Field` unqualified — zorphy
-// 3.11.9's emitted shapes reference it unqualified, and the #2618 hide made
-// them fail to compile ("Type 'Field' not found"). The #2618 collision with
-// code_builder.Field is not reintroduced: zuraffa_codegen's emitters `hide
-// Field` on their zuraffa_core import and build with code_builder.Field, and
-// their generated output does not reference Field (verified: zuraffa_codegen
-// 8.0.0-dev.70 analyzes clean against this barrel). Consumers that need `Field`
-// import it through this barrel, as zorphy's emitter output does.
+// Issue #881: re-export zorphy_annotation's surface unqualified — zorphy
+// 3.11.9's emitted shapes referenced `Field` unqualified, and the #2618 hide
+// made them fail to compile ("Type 'Field' not found"). Since zorphy 5.0.0
+// (#1746/#1747) the bare `Field` class no longer exists — the descriptor
+// annotation is `ZorphyDescriptorField` — so the #2618 collision with
+// code_builder.Field is gone for good: this barrel stays unhidden and io.dart
+// drops its `hide Field` as well. Consumers import the annotation types
+// through this barrel, as zorphy's emitter output does.
 export 'package:zorphy_annotation/zorphy_annotation.dart';

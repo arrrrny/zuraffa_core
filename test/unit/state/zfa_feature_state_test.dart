@@ -75,16 +75,16 @@ final class _ObjectKeyedDescriptor
   get migrateWire => null;
 
   @override
-  Field<_ObjectKeyed, Object?> get principalKeyField =>
-      Field<_ObjectKeyed, Object?>(
+  ZorphyDescriptorField<_ObjectKeyed, Object?> get principalKeyField =>
+      ZorphyDescriptorField<_ObjectKeyed, Object?>(
         'key',
         (entity) => entity.key,
         (entity, value) => _ObjectKeyed(value as Object),
       );
 
   @override
-  List<Field<_ObjectKeyed, Object?>> get fields =>
-      <Field<_ObjectKeyed, Object?>>[principalKeyField];
+  List<ZorphyDescriptorField<_ObjectKeyed, Object?>> get fields =>
+      <ZorphyDescriptorField<_ObjectKeyed, Object?>>[principalKeyField];
 
   @override
   ZorphyPatch<_ObjectKeyed> diff(_ObjectKeyed previous, _ObjectKeyed next) =>
@@ -111,8 +111,9 @@ final class _ObjectKeyedDescriptor
   Object principalKeyOf(_ObjectKeyed entity) => entity.key;
 
   @override
-  Field<_ObjectKeyed, Object?>? fieldByPath(String jsonPointer) =>
-      principalKeyField;
+  ZorphyDescriptorField<_ObjectKeyed, Object?>? fieldByPath(
+    String jsonPointer,
+  ) => principalKeyField;
 
   @override
   Set<String> conflictingPaths(

@@ -279,6 +279,16 @@ final class LoadPriceIntentWireCodecs {
             encode: (LoadPriceIntent value) => value.toWire(),
             decode: (Map<String, Object?> wire) =>
                 LoadPriceIntent.fromWire(wire).valueOrNull,
+            decodeResult:
+                (
+                  Map<String, Object?> wire, {
+                  ZorphyWireMode? mode,
+                  int? maxDepth,
+                }) => LoadPriceIntent.fromWire(
+                  wire,
+                  mode: mode ?? ZorphyWireMode.tolerant,
+                  maxDepth: maxDepth ?? 64,
+                ),
           ),
         ],
       );

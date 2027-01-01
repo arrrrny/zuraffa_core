@@ -20,7 +20,7 @@ mixin SingleKeyDescriptorDoubles<T extends ZorphyEntityBase<Object?>>
     implements ZorphySingleKeyDescriptor<T> {
   /// The one field this double's identity is read from.
   @override
-  Field<T, Object?> get principalKeyField;
+  ZorphyDescriptorField<T, Object?> get principalKeyField;
 
   /// The descriptor's type name, named by [decodeKey]'s fail-closed diagnostic.
   @override
@@ -31,9 +31,8 @@ mixin SingleKeyDescriptorDoubles<T extends ZorphyEntityBase<Object?>>
   Object principalKeyOf(T entity);
 
   @override
-  List<Field<T, Object?>> get principalKeyFields => <Field<T, Object?>>[
-    principalKeyField,
-  ];
+  List<ZorphyDescriptorField<T, Object?>> get principalKeyFields =>
+      <ZorphyDescriptorField<T, Object?>>[principalKeyField];
 
   /// No declared index, which is what the generator emits for an entity whose
   /// `@ZorphyEntity` carries no `@ZorphyIndex` (#996).

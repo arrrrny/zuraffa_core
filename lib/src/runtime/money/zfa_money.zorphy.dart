@@ -220,6 +220,24 @@ class ZfaMoneyMockData {
   }
 }
 
+class ZfaMoneyWireFixtures {
+  ZfaMoneyWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaMoneyMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('amountMinor'));
+    maps.add(Map<String, Object?>.of(base)..['amountMinor'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('currencyCode'));
+    maps.add(Map<String, Object?>.of(base)..['currencyCode'] = 12345);
+    return maps;
+  }
+}
+
 final class ZfaFxRate implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
@@ -433,6 +451,24 @@ class ZfaFxRateMockData {
   }
 }
 
+class ZfaFxRateWireFixtures {
+  ZfaFxRateWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaFxRateMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('numerator'));
+    maps.add(Map<String, Object?>.of(base)..['numerator'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('denominator'));
+    maps.add(Map<String, Object?>.of(base)..['denominator'] = 'not-an-int');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -606,18 +642,42 @@ abstract final class ZfaFxRateFields {
 final class _ZfaMoneyDescriptor implements ZorphyValueDescriptor<ZfaMoney> {
   const _ZfaMoneyDescriptor._();
 
+  static final List<ZorphyDescriptorField<ZfaMoney, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ZfaMoney, Object?>(
+      'amountMinor',
+      (entity) => entity.amountMinor,
+      (entity, value) => entity.copyWith(amountMinor: value as int),
+    )),
+    (ZorphyDescriptorField<ZfaMoney, Object?>(
+      'currencyCode',
+      (entity) => entity.currencyCode,
+      (entity, value) => entity.copyWith(currencyCode: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ZfaMoney.amountMinorPointer,
+    ZfaMoney.currencyCodePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ZfaMoney.amountMinorPointer,
+    ZfaMoney.currencyCodePointer,
+  ];
+
   String get typeName {
     return 'ZfaMoney';
   }
 
-  List<Field<ZfaMoney, Object?>> get fields {
+  List<ZorphyDescriptorField<ZfaMoney, Object?>> get fields {
     return [
-      Field<ZfaMoney, Object?>(
+      ZorphyDescriptorField<ZfaMoney, Object?>(
         'amountMinor',
         (entity) => entity.amountMinor,
         (entity, value) => entity.copyWith(amountMinor: value as int),
       ),
-      Field<ZfaMoney, Object?>(
+      ZorphyDescriptorField<ZfaMoney, Object?>(
         'currencyCode',
         (entity) => entity.currencyCode,
         (entity, value) => entity.copyWith(currencyCode: value as String),
@@ -636,12 +696,24 @@ final class _ZfaMoneyDescriptor implements ZorphyValueDescriptor<ZfaMoney> {
     return ZfaMoney.fromWire(raw, mode: mode);
   }
 
-  Field<ZfaMoney, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ZfaMoney, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaMoney, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -651,18 +723,42 @@ final class _ZfaMoneyDescriptor implements ZorphyValueDescriptor<ZfaMoney> {
 final class _ZfaFxRateDescriptor implements ZorphyValueDescriptor<ZfaFxRate> {
   const _ZfaFxRateDescriptor._();
 
+  static final List<ZorphyDescriptorField<ZfaFxRate, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ZfaFxRate, Object?>(
+      'numerator',
+      (entity) => entity.numerator,
+      (entity, value) => entity.copyWith(numerator: value as int),
+    )),
+    (ZorphyDescriptorField<ZfaFxRate, Object?>(
+      'denominator',
+      (entity) => entity.denominator,
+      (entity, value) => entity.copyWith(denominator: value as int),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ZfaFxRate.numeratorPointer,
+    ZfaFxRate.denominatorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ZfaFxRate.numeratorPointer,
+    ZfaFxRate.denominatorPointer,
+  ];
+
   String get typeName {
     return 'ZfaFxRate';
   }
 
-  List<Field<ZfaFxRate, Object?>> get fields {
+  List<ZorphyDescriptorField<ZfaFxRate, Object?>> get fields {
     return [
-      Field<ZfaFxRate, Object?>(
+      ZorphyDescriptorField<ZfaFxRate, Object?>(
         'numerator',
         (entity) => entity.numerator,
         (entity, value) => entity.copyWith(numerator: value as int),
       ),
-      Field<ZfaFxRate, Object?>(
+      ZorphyDescriptorField<ZfaFxRate, Object?>(
         'denominator',
         (entity) => entity.denominator,
         (entity, value) => entity.copyWith(denominator: value as int),
@@ -681,12 +777,24 @@ final class _ZfaFxRateDescriptor implements ZorphyValueDescriptor<ZfaFxRate> {
     return ZfaFxRate.fromWire(raw, mode: mode);
   }
 
-  Field<ZfaFxRate, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ZfaFxRate, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaFxRate, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

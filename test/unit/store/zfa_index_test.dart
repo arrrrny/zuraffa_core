@@ -110,28 +110,32 @@ final class DocDescriptor
   @override
   final List<ZfaStoreIndex<Doc>> indexes;
 
-  static final Field<Doc, Object?> idField = Field<Doc, Object?>(
-    'id',
-    (entity) => entity.id,
-    (entity, value) => entity.copyWith(id: value as String),
-  );
+  static final ZorphyDescriptorField<Doc, Object?> idField =
+      ZorphyDescriptorField<Doc, Object?>(
+        'id',
+        (entity) => entity.id,
+        (entity, value) => entity.copyWith(id: value as String),
+      );
 
-  static final Field<Doc, Object?> currentField = Field<Doc, Object?>(
-    'current',
-    (entity) => entity.current,
-    (entity, value) => entity.copyWith(
-      current: Map<String, Object?>.from(value as Map<String, Object?>),
-    ),
-  );
+  static final ZorphyDescriptorField<Doc, Object?> currentField =
+      ZorphyDescriptorField<Doc, Object?>(
+        'current',
+        (entity) => entity.current,
+        (entity, value) => entity.copyWith(
+          current: Map<String, Object?>.from(value as Map<String, Object?>),
+        ),
+      );
 
-  static final Field<Doc, Object?> tagsField = Field<Doc, Object?>(
-    'tags',
-    (entity) => entity.tags,
-    (entity, value) => entity.copyWith(tags: List<Object?>.from(value as List)),
-  );
+  static final ZorphyDescriptorField<Doc, Object?> tagsField =
+      ZorphyDescriptorField<Doc, Object?>(
+        'tags',
+        (entity) => entity.tags,
+        (entity, value) =>
+            entity.copyWith(tags: List<Object?>.from(value as List)),
+      );
 
   /// The store-facing view of the nested accessor — indexes and query
-  /// predicates take [ZorphyField], the descriptor schema takes [Field].
+  /// predicates take [ZorphyField], the descriptor schema takes [ZorphyDescriptorField].
   static final ZorphyField<Doc, Object?> observedAtMillisZ =
       ZorphyField<Doc, Object?>(
         name: 'observedAtMillis',
@@ -177,17 +181,14 @@ final class DocDescriptor
       (Map<String, Object?> raw, int _) => raw;
 
   @override
-  Field<Doc, Object?> get principalKeyField => idField;
+  ZorphyDescriptorField<Doc, Object?> get principalKeyField => idField;
 
   @override
   Object principalKeyOf(Doc entity) => entity.id;
 
   @override
-  List<Field<Doc, Object?>> get fields => <Field<Doc, Object?>>[
-    idField,
-    currentField,
-    tagsField,
-  ];
+  List<ZorphyDescriptorField<Doc, Object?>> get fields =>
+      <ZorphyDescriptorField<Doc, Object?>>[idField, currentField, tagsField];
 
   @override
   DocPatch diff(Doc previous, Doc next) => DocPatch(<String>{
@@ -218,7 +219,7 @@ final class DocDescriptor
   );
 
   @override
-  Field<Doc, Object?>? fieldByPath(String jsonPointer) {
+  ZorphyDescriptorField<Doc, Object?>? fieldByPath(String jsonPointer) {
     for (final field in fields) {
       if ('/${field.name}' == jsonPointer) return field;
     }

@@ -28,23 +28,26 @@ final class _IndexedProductDescriptor
     implements ZorphyEntityDescriptor<Product> {
   const _IndexedProductDescriptor();
 
-  static final Field<Product, Object?> _id = Field<Product, Object?>(
-    'id',
-    (entity) => entity.id,
-    (entity, value) => entity.copyWith(id: value as String),
-  );
+  static final ZorphyDescriptorField<Product, Object?> _id =
+      ZorphyDescriptorField<Product, Object?>(
+        'id',
+        (entity) => entity.id,
+        (entity, value) => entity.copyWith(id: value as String),
+      );
 
-  static final Field<Product, Object?> _name = Field<Product, Object?>(
-    'name',
-    (entity) => entity.name,
-    (entity, value) => entity.copyWith(name: value as String),
-  );
+  static final ZorphyDescriptorField<Product, Object?> _name =
+      ZorphyDescriptorField<Product, Object?>(
+        'name',
+        (entity) => entity.name,
+        (entity, value) => entity.copyWith(name: value as String),
+      );
 
-  static final Field<Product, Object?> _price = Field<Product, Object?>(
-    'price',
-    (entity) => entity.price,
-    (entity, value) => entity.copyWith(price: (value as num).toDouble()),
-  );
+  static final ZorphyDescriptorField<Product, Object?> _price =
+      ZorphyDescriptorField<Product, Object?>(
+        'price',
+        (entity) => entity.price,
+        (entity, value) => entity.copyWith(price: (value as num).toDouble()),
+      );
 
   static final ZorphyField<Product, Object?> _nameField =
       ZorphyField<Product, Object?>(
@@ -71,14 +74,11 @@ final class _IndexedProductDescriptor
   get migrateWire => null;
 
   @override
-  Field<Product, Object?> get principalKeyField => _id;
+  ZorphyDescriptorField<Product, Object?> get principalKeyField => _id;
 
   @override
-  List<Field<Product, Object?>> get fields => <Field<Product, Object?>>[
-    _id,
-    _name,
-    _price,
-  ];
+  List<ZorphyDescriptorField<Product, Object?>> get fields =>
+      <ZorphyDescriptorField<Product, Object?>>[_id, _name, _price];
 
   @override
   List<ZorphyIndex<Product>> get indexes => <ZorphyIndex<Product>>[_byName];
@@ -108,7 +108,7 @@ final class _IndexedProductDescriptor
   Object principalKeyOf(Product entity) => entity.id;
 
   @override
-  Field<Product, Object?>? fieldByPath(String jsonPointer) {
+  ZorphyDescriptorField<Product, Object?>? fieldByPath(String jsonPointer) {
     final name = jsonPointer.replaceFirst('/', '');
     for (final field in fields) {
       if (field.name == name) return field;

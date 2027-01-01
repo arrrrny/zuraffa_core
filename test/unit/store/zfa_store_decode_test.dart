@@ -454,11 +454,12 @@ final class _MigratingProductDescriptor
   get migrateWire => _migrate;
 
   @override
-  Field<Product, Object?> get principalKeyField =>
+  ZorphyDescriptorField<Product, Object?> get principalKeyField =>
       ProductDescriptor.instance.principalKeyField;
 
   @override
-  List<Field<Product, Object?>> get fields => ProductDescriptor.instance.fields;
+  List<ZorphyDescriptorField<Product, Object?>> get fields =>
+      ProductDescriptor.instance.fields;
 
   @override
   ZorphyPatch<Product> diff(Product previous, Product next) =>
@@ -526,7 +527,7 @@ final class _MigratingProductDescriptor
   Object principalKeyOf(Product entity) => entity.id;
 
   @override
-  Field<Product, Object?>? fieldByPath(String jsonPointer) =>
+  ZorphyDescriptorField<Product, Object?>? fieldByPath(String jsonPointer) =>
       ProductDescriptor.instance.fieldByPath(jsonPointer);
 
   @override
@@ -577,11 +578,12 @@ final class _CountingMigrateV2Descriptor
   get migrateWire => _migrate;
 
   @override
-  Field<Product, Object?> get principalKeyField =>
+  ZorphyDescriptorField<Product, Object?> get principalKeyField =>
       ProductDescriptor.instance.principalKeyField;
 
   @override
-  List<Field<Product, Object?>> get fields => ProductDescriptor.instance.fields;
+  List<ZorphyDescriptorField<Product, Object?>> get fields =>
+      ProductDescriptor.instance.fields;
 
   @override
   ZorphyPatch<Product> diff(Product previous, Product next) =>
@@ -609,7 +611,7 @@ final class _CountingMigrateV2Descriptor
   Object principalKeyOf(Product entity) => entity.id;
 
   @override
-  Field<Product, Object?>? fieldByPath(String jsonPointer) =>
+  ZorphyDescriptorField<Product, Object?>? fieldByPath(String jsonPointer) =>
       ProductDescriptor.instance.fieldByPath(jsonPointer);
 
   @override
@@ -650,11 +652,12 @@ final class _ThrowingMigrateV2Descriptor
   get migrateWire => _throw;
 
   @override
-  Field<Product, Object?> get principalKeyField =>
+  ZorphyDescriptorField<Product, Object?> get principalKeyField =>
       ProductDescriptor.instance.principalKeyField;
 
   @override
-  List<Field<Product, Object?>> get fields => ProductDescriptor.instance.fields;
+  List<ZorphyDescriptorField<Product, Object?>> get fields =>
+      ProductDescriptor.instance.fields;
 
   @override
   ZorphyPatch<Product> diff(Product previous, Product next) =>
@@ -678,7 +681,7 @@ final class _ThrowingMigrateV2Descriptor
   Object principalKeyOf(Product entity) => entity.id;
 
   @override
-  Field<Product, Object?>? fieldByPath(String jsonPointer) =>
+  ZorphyDescriptorField<Product, Object?>? fieldByPath(String jsonPointer) =>
       ProductDescriptor.instance.fieldByPath(jsonPointer);
 
   @override
@@ -718,11 +721,12 @@ final class _StrictVersionV2Descriptor
   get migrateWire => null;
 
   @override
-  Field<Product, Object?> get principalKeyField =>
+  ZorphyDescriptorField<Product, Object?> get principalKeyField =>
       ProductDescriptor.instance.principalKeyField;
 
   @override
-  List<Field<Product, Object?>> get fields => ProductDescriptor.instance.fields;
+  List<ZorphyDescriptorField<Product, Object?>> get fields =>
+      ProductDescriptor.instance.fields;
 
   @override
   ZorphyPatch<Product> diff(Product previous, Product next) =>
@@ -755,7 +759,7 @@ final class _StrictVersionV2Descriptor
   Object principalKeyOf(Product entity) => entity.id;
 
   @override
-  Field<Product, Object?>? fieldByPath(String jsonPointer) =>
+  ZorphyDescriptorField<Product, Object?>? fieldByPath(String jsonPointer) =>
       ProductDescriptor.instance.fieldByPath(jsonPointer);
 
   @override
@@ -789,11 +793,12 @@ final class _NoMigrateV2Descriptor
   get migrateWire => null;
 
   @override
-  Field<Product, Object?> get principalKeyField =>
+  ZorphyDescriptorField<Product, Object?> get principalKeyField =>
       ProductDescriptor.instance.principalKeyField;
 
   @override
-  List<Field<Product, Object?>> get fields => ProductDescriptor.instance.fields;
+  List<ZorphyDescriptorField<Product, Object?>> get fields =>
+      ProductDescriptor.instance.fields;
 
   @override
   ZorphyPatch<Product> diff(Product previous, Product next) =>
@@ -817,7 +822,7 @@ final class _NoMigrateV2Descriptor
   Object principalKeyOf(Product entity) => entity.id;
 
   @override
-  Field<Product, Object?>? fieldByPath(String jsonPointer) =>
+  ZorphyDescriptorField<Product, Object?>? fieldByPath(String jsonPointer) =>
       ProductDescriptor.instance.fieldByPath(jsonPointer);
 
   @override
@@ -862,11 +867,12 @@ final class _DamagingMigrateV2Descriptor
   get migrateWire => _wreck;
 
   @override
-  Field<Product, Object?> get principalKeyField =>
+  ZorphyDescriptorField<Product, Object?> get principalKeyField =>
       ProductDescriptor.instance.principalKeyField;
 
   @override
-  List<Field<Product, Object?>> get fields => ProductDescriptor.instance.fields;
+  List<ZorphyDescriptorField<Product, Object?>> get fields =>
+      ProductDescriptor.instance.fields;
 
   @override
   ZorphyPatch<Product> diff(Product previous, Product next) =>
@@ -890,7 +896,7 @@ final class _DamagingMigrateV2Descriptor
   Object principalKeyOf(Product entity) => entity.id;
 
   @override
-  Field<Product, Object?>? fieldByPath(String jsonPointer) =>
+  ZorphyDescriptorField<Product, Object?>? fieldByPath(String jsonPointer) =>
       ProductDescriptor.instance.fieldByPath(jsonPointer);
 
   @override

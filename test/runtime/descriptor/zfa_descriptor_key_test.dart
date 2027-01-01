@@ -21,22 +21,18 @@ final class _CompositeProductDescriptor
 
   static const ProductDescriptor _inner = ProductDescriptor.instance;
 
-  static final Field<Product, Object?> _id = Field<Product, Object?>(
-    'id',
-    (entity) => entity.id,
-  );
+  static final ZorphyDescriptorField<Product, Object?> _id =
+      ZorphyDescriptorField<Product, Object?>('id', (entity) => entity.id);
 
-  static final Field<Product, Object?> _name = Field<Product, Object?>(
-    'name',
-    (entity) => entity.name,
-  );
+  static final ZorphyDescriptorField<Product, Object?> _name =
+      ZorphyDescriptorField<Product, Object?>('name', (entity) => entity.name);
 
   @override
-  List<Field<Product, Object?>> get principalKeyFields =>
-      <Field<Product, Object?>>[_id, _name];
+  List<ZorphyDescriptorField<Product, Object?>> get principalKeyFields =>
+      <ZorphyDescriptorField<Product, Object?>>[_id, _name];
 
   @override
-  Field<Product, Object?> get principalKeyField => _id;
+  ZorphyDescriptorField<Product, Object?> get principalKeyField => _id;
 
   @override
   Object principalKeyOf(Product entity) => <String, Object?>{
@@ -61,7 +57,7 @@ final class _CompositeProductDescriptor
   get migrateWire => _inner.migrateWire;
 
   @override
-  List<Field<Product, Object?>> get fields => _inner.fields;
+  List<ZorphyDescriptorField<Product, Object?>> get fields => _inner.fields;
 
   @override
   ZorphyPatch<Product> diff(Product previous, Product next) =>
@@ -81,7 +77,7 @@ final class _CompositeProductDescriptor
   }) => _inner.fromWire(raw, mode: mode);
 
   @override
-  Field<Product, Object?>? fieldByPath(String jsonPointer) =>
+  ZorphyDescriptorField<Product, Object?>? fieldByPath(String jsonPointer) =>
       _inner.fieldByPath(jsonPointer);
 
   @override
@@ -105,17 +101,15 @@ final class _NullKeyDescriptor
 
   static const _NullKeyDescriptor instance = _NullKeyDescriptor();
 
-  static final Field<Product, Object?> _id = Field<Product, Object?>(
-    'id',
-    (_) => null,
-  );
+  static final ZorphyDescriptorField<Product, Object?> _id =
+      ZorphyDescriptorField<Product, Object?>('id', (_) => null);
 
   @override
-  List<Field<Product, Object?>> get principalKeyFields =>
-      <Field<Product, Object?>>[_id];
+  List<ZorphyDescriptorField<Product, Object?>> get principalKeyFields =>
+      <ZorphyDescriptorField<Product, Object?>>[_id];
 
   @override
-  Field<Product, Object?> get principalKeyField => _id;
+  ZorphyDescriptorField<Product, Object?> get principalKeyField => _id;
 
   @override
   Object principalKeyOf(Product entity) => throw UnimplementedError(
@@ -138,7 +132,8 @@ final class _NullKeyDescriptor
   get migrateWire => null;
 
   @override
-  List<Field<Product, Object?>> get fields => <Field<Product, Object?>>[_id];
+  List<ZorphyDescriptorField<Product, Object?>> get fields =>
+      <ZorphyDescriptorField<Product, Object?>>[_id];
 
   @override
   ZorphyPatch<Product> diff(Product previous, Product next) =>
@@ -158,7 +153,8 @@ final class _NullKeyDescriptor
   }) => throw UnimplementedError();
 
   @override
-  Field<Product, Object?>? fieldByPath(String jsonPointer) => null;
+  ZorphyDescriptorField<Product, Object?>? fieldByPath(String jsonPointer) =>
+      null;
 
   @override
   Set<String> conflictingPaths(
@@ -196,22 +192,18 @@ final class _CompositeKeyVariantDescriptor
 
   static const ProductDescriptor _inner = ProductDescriptor.instance;
 
-  static final Field<Product, Object?> _id = Field<Product, Object?>(
-    'id',
-    (entity) => entity.id,
-  );
+  static final ZorphyDescriptorField<Product, Object?> _id =
+      ZorphyDescriptorField<Product, Object?>('id', (entity) => entity.id);
 
-  static final Field<Product, Object?> _name = Field<Product, Object?>(
-    'name',
-    (entity) => entity.name,
-  );
+  static final ZorphyDescriptorField<Product, Object?> _name =
+      ZorphyDescriptorField<Product, Object?>('name', (entity) => entity.name);
 
   @override
-  List<Field<Product, Object?>> get principalKeyFields =>
-      <Field<Product, Object?>>[_id, _name];
+  List<ZorphyDescriptorField<Product, Object?>> get principalKeyFields =>
+      <ZorphyDescriptorField<Product, Object?>>[_id, _name];
 
   @override
-  Field<Product, Object?> get principalKeyField => _id;
+  ZorphyDescriptorField<Product, Object?> get principalKeyField => _id;
 
   @override
   Object principalKeyOf(Product entity) => <String, Object?>{
@@ -239,7 +231,7 @@ final class _CompositeKeyVariantDescriptor
   get migrateWire => _inner.migrateWire;
 
   @override
-  List<Field<Product, Object?>> get fields => _inner.fields;
+  List<ZorphyDescriptorField<Product, Object?>> get fields => _inner.fields;
 
   @override
   ZorphyPatch<Product> diff(Product previous, Product next) =>
@@ -259,7 +251,7 @@ final class _CompositeKeyVariantDescriptor
   }) => _inner.fromWire(raw, mode: mode);
 
   @override
-  Field<Product, Object?>? fieldByPath(String jsonPointer) =>
+  ZorphyDescriptorField<Product, Object?>? fieldByPath(String jsonPointer) =>
       _inner.fieldByPath(jsonPointer);
 
   @override

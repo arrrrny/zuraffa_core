@@ -19,6 +19,14 @@ targets:
           - lib/**
           - test/**
           - example/**
+        # zorphy 5.0.0 (#1730) splits emissions over the default 4000-line
+        # cap into grouped partN files that each library must declare; the
+        # fleet keeps the single colocated part shape for now (core already
+        # ships 6439-line parts with no size gate). Opt back into grouping
+        # per library by declaring the partN directives and raising the
+        # threshold instead of disabling it.
+        options:
+          grouped_part_threshold: 0
       source_gen|combining_builder:
         enabled: false
       # Emits test/contracts/<library>_zorphy_contract_test.dart for every

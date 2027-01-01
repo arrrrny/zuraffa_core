@@ -238,6 +238,24 @@ class ZfaLeakReportMockData {
   }
 }
 
+class ZfaLeakReportWireFixtures {
+  ZfaLeakReportWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaLeakReportMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('watchedCount'));
+    maps.add(Map<String, Object?>.of(base)..['watchedCount'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('retained'));
+    maps.add(Map<String, Object?>.of(base)..['retained'] = 'not-a-list');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -359,18 +377,42 @@ final class _ZfaLeakReportDescriptor
     implements ZorphyValueDescriptor<ZfaLeakReport> {
   const _ZfaLeakReportDescriptor._();
 
+  static final List<ZorphyDescriptorField<ZfaLeakReport, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ZfaLeakReport, Object?>(
+      'watchedCount',
+      (entity) => entity.watchedCount,
+      (entity, value) => entity.copyWith(watchedCount: value as int),
+    )),
+    (ZorphyDescriptorField<ZfaLeakReport, Object?>(
+      'retained',
+      (entity) => entity.retained,
+      (entity, value) => entity.copyWith(retained: value as List<int>),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ZfaLeakReport.watchedCountPointer,
+    ZfaLeakReport.retainedPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ZfaLeakReport.watchedCountPointer,
+    ZfaLeakReport.retainedPointer,
+  ];
+
   String get typeName {
     return 'ZfaLeakReport';
   }
 
-  List<Field<ZfaLeakReport, Object?>> get fields {
+  List<ZorphyDescriptorField<ZfaLeakReport, Object?>> get fields {
     return [
-      Field<ZfaLeakReport, Object?>(
+      ZorphyDescriptorField<ZfaLeakReport, Object?>(
         'watchedCount',
         (entity) => entity.watchedCount,
         (entity, value) => entity.copyWith(watchedCount: value as int),
       ),
-      Field<ZfaLeakReport, Object?>(
+      ZorphyDescriptorField<ZfaLeakReport, Object?>(
         'retained',
         (entity) => entity.retained,
         (entity, value) => entity.copyWith(retained: value as List<int>),
@@ -389,12 +431,26 @@ final class _ZfaLeakReportDescriptor
     return ZfaLeakReport.fromWire(raw, mode: mode);
   }
 
-  Field<ZfaLeakReport, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ZfaLeakReport, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaLeakReport, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

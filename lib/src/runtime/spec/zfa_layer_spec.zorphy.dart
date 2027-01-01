@@ -40,6 +40,9 @@ sealed class ZfaPersistenceDescriptor
     schemaVersion: schemaVersion,
   );
 
+  static const ZorphyValueDescriptor<ZfaPersistenceDescriptor> descriptor =
+      _ZfaPersistenceDescriptorDescriptor._();
+
   static const String tasksTablePointer = '/tasksTable';
 
   static const String checkpointsTablePointer = '/checkpointsTable';
@@ -238,6 +241,9 @@ final class InMemoryPersistenceDescriptor extends ZfaPersistenceDescriptor
   const InMemoryPersistenceDescriptor.fromTrusted();
 
   const InMemoryPersistenceDescriptor();
+
+  static const ZorphyValueDescriptor<InMemoryPersistenceDescriptor> descriptor =
+      _InMemoryPersistenceDescriptorDescriptor._();
 
   InMemoryPersistenceDescriptorCopyWith get copyWith =>
       _InMemoryPersistenceDescriptorCopyWith(this);
@@ -954,6 +960,36 @@ class ZfaPersistenceDescriptorMockData {
   }
 }
 
+class ZfaPersistenceDescriptorWireFixtures {
+  ZfaPersistenceDescriptorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaPersistenceDescriptorMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..remove('kind'),
+    ); // missing discriminator
+    maps.add(
+      Map<String, Object?>.of(base)..['kind'] = '__unknown_discriminator__',
+    ); // unknown discriminator
+    final base1 = validMap(seed: 1);
+    maps.add(Map<String, Object?>.of(base1)..['tasksTable'] = 12345);
+    maps.add(Map<String, Object?>.of(base1)..['checkpointsTable'] = 12345);
+    maps.add(Map<String, Object?>.of(base1)..['idempotencyTable'] = 12345);
+    maps.add(Map<String, Object?>.of(base1)..['journalTable'] = 12345);
+    maps.add(Map<String, Object?>.of(base1)..['outboxTable'] = 12345);
+    final base2 = validMap(seed: 2);
+    maps.add(Map<String, Object?>.of(base2)..remove('directoryPath'));
+    maps.add(Map<String, Object?>.of(base2)..['directoryPath'] = 12345);
+    maps.add(Map<String, Object?>.of(base2)..['schemaVersion'] = 'not-an-int');
+    return maps;
+  }
+}
+
 class InMemoryPersistenceDescriptorMockData {
   InMemoryPersistenceDescriptorMockData._();
 
@@ -977,6 +1013,19 @@ class InMemoryPersistenceDescriptorMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class InMemoryPersistenceDescriptorWireFixtures {
+  InMemoryPersistenceDescriptorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return InMemoryPersistenceDescriptorMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final maps = <Map<String, Object?>>[];
+    return maps;
   }
 }
 
@@ -1012,6 +1061,25 @@ class SqlitePersistenceDescriptorMockData {
   }
 }
 
+class SqlitePersistenceDescriptorWireFixtures {
+  SqlitePersistenceDescriptorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return SqlitePersistenceDescriptorMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..['tasksTable'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['checkpointsTable'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['idempotencyTable'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['journalTable'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['outboxTable'] = 12345);
+    return maps;
+  }
+}
+
 class FileWalPersistenceDescriptorMockData {
   FileWalPersistenceDescriptorMockData._();
 
@@ -1041,6 +1109,23 @@ class FileWalPersistenceDescriptorMockData {
   }
 }
 
+class FileWalPersistenceDescriptorWireFixtures {
+  FileWalPersistenceDescriptorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return FileWalPersistenceDescriptorMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('directoryPath'));
+    maps.add(Map<String, Object?>.of(base)..['directoryPath'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['schemaVersion'] = 'not-an-int');
+    return maps;
+  }
+}
+
 sealed class ZfaSingletonPolicy
     implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   const ZfaSingletonPolicy();
@@ -1048,6 +1133,9 @@ sealed class ZfaSingletonPolicy
   const factory ZfaSingletonPolicy.eager() = EagerSingletonPolicy.fromTrusted;
 
   const factory ZfaSingletonPolicy.lazy() = LazySingletonPolicy.fromTrusted;
+
+  static const ZorphyValueDescriptor<ZfaSingletonPolicy> descriptor =
+      _ZfaSingletonPolicyDescriptor._();
 
   static ZorphyBoundaryResult<ZfaSingletonPolicy> fromWire(
     Map<String, Object?> raw, {
@@ -1128,6 +1216,9 @@ final class EagerSingletonPolicy extends ZfaSingletonPolicy
   const EagerSingletonPolicy.fromTrusted();
 
   const EagerSingletonPolicy();
+
+  static const ZorphyValueDescriptor<EagerSingletonPolicy> descriptor =
+      _EagerSingletonPolicyDescriptor._();
 
   EagerSingletonPolicyCopyWith get copyWith =>
       _EagerSingletonPolicyCopyWith(this);
@@ -1268,6 +1359,9 @@ final class LazySingletonPolicy extends ZfaSingletonPolicy
   const LazySingletonPolicy.fromTrusted();
 
   const LazySingletonPolicy();
+
+  static const ZorphyValueDescriptor<LazySingletonPolicy> descriptor =
+      _LazySingletonPolicyDescriptor._();
 
   LazySingletonPolicyCopyWith get copyWith =>
       _LazySingletonPolicyCopyWith(this);
@@ -1428,6 +1522,26 @@ class ZfaSingletonPolicyMockData {
   }
 }
 
+class ZfaSingletonPolicyWireFixtures {
+  ZfaSingletonPolicyWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaSingletonPolicyMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..remove('kind'),
+    ); // missing discriminator
+    maps.add(
+      Map<String, Object?>.of(base)..['kind'] = '__unknown_discriminator__',
+    ); // unknown discriminator
+    return maps;
+  }
+}
+
 class EagerSingletonPolicyMockData {
   EagerSingletonPolicyMockData._();
 
@@ -1448,6 +1562,19 @@ class EagerSingletonPolicyMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class EagerSingletonPolicyWireFixtures {
+  EagerSingletonPolicyWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return EagerSingletonPolicyMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final maps = <Map<String, Object?>>[];
+    return maps;
   }
 }
 
@@ -1474,6 +1601,19 @@ class LazySingletonPolicyMockData {
   }
 }
 
+class LazySingletonPolicyWireFixtures {
+  LazySingletonPolicyWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return LazySingletonPolicyMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final maps = <Map<String, Object?>>[];
+    return maps;
+  }
+}
+
 sealed class ZfaRecoveryPolicy
     implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   const ZfaRecoveryPolicy();
@@ -1483,6 +1623,9 @@ sealed class ZfaRecoveryPolicy
 
   const factory ZfaRecoveryPolicy.deferRecovery() =
       DeferRecoveryPolicy.fromTrusted;
+
+  static const ZorphyValueDescriptor<ZfaRecoveryPolicy> descriptor =
+      _ZfaRecoveryPolicyDescriptor._();
 
   static ZorphyBoundaryResult<ZfaRecoveryPolicy> fromWire(
     Map<String, Object?> raw, {
@@ -1562,6 +1705,9 @@ final class RecoverOnStartupPolicy extends ZfaRecoveryPolicy
   const RecoverOnStartupPolicy.fromTrusted();
 
   const RecoverOnStartupPolicy();
+
+  static const ZorphyValueDescriptor<RecoverOnStartupPolicy> descriptor =
+      _RecoverOnStartupPolicyDescriptor._();
 
   RecoverOnStartupPolicyCopyWith get copyWith =>
       _RecoverOnStartupPolicyCopyWith(this);
@@ -1704,6 +1850,9 @@ final class DeferRecoveryPolicy extends ZfaRecoveryPolicy
   const DeferRecoveryPolicy.fromTrusted();
 
   const DeferRecoveryPolicy();
+
+  static const ZorphyValueDescriptor<DeferRecoveryPolicy> descriptor =
+      _DeferRecoveryPolicyDescriptor._();
 
   DeferRecoveryPolicyCopyWith get copyWith =>
       _DeferRecoveryPolicyCopyWith(this);
@@ -1864,6 +2013,26 @@ class ZfaRecoveryPolicyMockData {
   }
 }
 
+class ZfaRecoveryPolicyWireFixtures {
+  ZfaRecoveryPolicyWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaRecoveryPolicyMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..remove('kind'),
+    ); // missing discriminator
+    maps.add(
+      Map<String, Object?>.of(base)..['kind'] = '__unknown_discriminator__',
+    ); // unknown discriminator
+    return maps;
+  }
+}
+
 class RecoverOnStartupPolicyMockData {
   RecoverOnStartupPolicyMockData._();
 
@@ -1887,6 +2056,19 @@ class RecoverOnStartupPolicyMockData {
   }
 }
 
+class RecoverOnStartupPolicyWireFixtures {
+  RecoverOnStartupPolicyWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RecoverOnStartupPolicyMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final maps = <Map<String, Object?>>[];
+    return maps;
+  }
+}
+
 class DeferRecoveryPolicyMockData {
   DeferRecoveryPolicyMockData._();
 
@@ -1907,6 +2089,19 @@ class DeferRecoveryPolicyMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class DeferRecoveryPolicyWireFixtures {
+  DeferRecoveryPolicyWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return DeferRecoveryPolicyMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final maps = <Map<String, Object?>>[];
+    return maps;
   }
 }
 
@@ -2234,6 +2429,27 @@ class ZfaTaskRecoveryOutcomeMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class ZfaTaskRecoveryOutcomeWireFixtures {
+  ZfaTaskRecoveryOutcomeWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaTaskRecoveryOutcomeMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('taskId'));
+    maps.add(Map<String, Object?>.of(base)..['taskId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('taskName'));
+    maps.add(Map<String, Object?>.of(base)..['taskName'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('durationMillis'));
+    maps.add(Map<String, Object?>.of(base)..['durationMillis'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..['failureWire'] = 'not-a-map');
+    return maps;
   }
 }
 
@@ -2577,6 +2793,24 @@ class ZfaDiBootstrapDescriptorMockData {
   }
 }
 
+class ZfaDiBootstrapDescriptorWireFixtures {
+  ZfaDiBootstrapDescriptorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaDiBootstrapDescriptorMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('entrypoint'));
+    maps.add(Map<String, Object?>.of(base)..['entrypoint'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('singletonPolicy'));
+    maps.add(Map<String, Object?>.of(base)..remove('recoveryPolicy'));
+    return maps;
+  }
+}
+
 final class ZfaTestingContract
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
@@ -2822,6 +3056,24 @@ class ZfaTestingContractMockData {
   }
 }
 
+class ZfaTestingContractWireFixtures {
+  ZfaTestingContractWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaTestingContractMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..['injectFakes'] = 'not-a-bool');
+    maps.add(
+      Map<String, Object?>.of(base)..['deterministicClock'] = 'not-a-bool',
+    );
+    return maps;
+  }
+}
+
 final class ZfaWidgetBridgeDescriptor
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
@@ -3059,6 +3311,23 @@ class ZfaWidgetBridgeDescriptorMockData {
   }
 }
 
+class ZfaWidgetBridgeDescriptorWireFixtures {
+  ZfaWidgetBridgeDescriptorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaWidgetBridgeDescriptorMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('mountPoint'));
+    maps.add(Map<String, Object?>.of(base)..['mountPoint'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['hotReload'] = 'not-a-bool');
+    return maps;
+  }
+}
+
 final class ZfaLayerSpec
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   ZfaLayerSpec.fromTrusted({
@@ -3262,6 +3531,7 @@ final class ZfaLayerSpec
               list_capabilities[i],
               path_capabilities,
               violations,
+              mode: mode,
             );
         if (element_capabilities != null) {
           decoded_capabilities.add(element_capabilities);
@@ -3374,8 +3644,10 @@ final class ZfaLayerSpec
       depth: depth + 1,
       maxDepth: maxDepth,
     );
-    map['capabilities'] = this.capabilities.map((e) => e.name).toList();
-    map['links'] = this.links.name;
+    map['capabilities'] = this.capabilities
+        .map((e) => EnumName(e).name)
+        .toList();
+    map['links'] = EnumName(this.links).name;
     map['diContract'] = this.diContract.toWire(
       depth: depth + 1,
       maxDepth: maxDepth,
@@ -3592,6 +3864,29 @@ class ZfaLayerSpecMockData {
 
   static List<ZfaLayerSpec> list({int count = 10}) {
     return List<ZfaLayerSpec>.generate(count, (index) => single(seed: index));
+  }
+}
+
+class ZfaLayerSpecWireFixtures {
+  ZfaLayerSpecWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaLayerSpecMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('publicExports'));
+    maps.add(Map<String, Object?>.of(base)..['publicExports'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('persistence'));
+    maps.add(Map<String, Object?>.of(base)..remove('capabilities'));
+    maps.add(Map<String, Object?>.of(base)..['capabilities'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('links'));
+    maps.add(Map<String, Object?>.of(base)..remove('diContract'));
+    maps.add(Map<String, Object?>.of(base)..remove('testingContract'));
+    maps.add(Map<String, Object?>.of(base)..remove('flutterBridge'));
+    return maps;
   }
 }
 
@@ -4626,38 +4921,141 @@ abstract final class ZfaLayerSpecFields {
   ) => root.copyWith(flutterBridge: value);
 }
 
+/// The reflection-free value descriptor for [InMemoryPersistenceDescriptor] (arrrrny/zorphy#1167).
+final class _InMemoryPersistenceDescriptorDescriptor
+    implements ZorphyValueDescriptor<InMemoryPersistenceDescriptor> {
+  const _InMemoryPersistenceDescriptorDescriptor._();
+
+  static final List<
+    ZorphyDescriptorField<InMemoryPersistenceDescriptor, Object?>
+  >
+  _descriptorAllFields = [];
+
+  static final List<String> _descriptorPointers = [];
+
+  static final List<String> _descriptorWirePointers = [];
+
+  String get typeName {
+    return 'InMemoryPersistenceDescriptor';
+  }
+
+  List<ZorphyDescriptorField<InMemoryPersistenceDescriptor, Object?>>
+  get fields {
+    return [];
+  }
+
+  Map<String, Object?> toWire(InMemoryPersistenceDescriptor entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<InMemoryPersistenceDescriptor> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return InMemoryPersistenceDescriptor.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<InMemoryPersistenceDescriptor, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<InMemoryPersistenceDescriptor, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
 /// The reflection-free value descriptor for [SqlitePersistenceDescriptor] (arrrrny/zorphy#1167).
 final class _SqlitePersistenceDescriptorDescriptor
     implements ZorphyValueDescriptor<SqlitePersistenceDescriptor> {
   const _SqlitePersistenceDescriptorDescriptor._();
 
+  static final List<ZorphyDescriptorField<SqlitePersistenceDescriptor, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<SqlitePersistenceDescriptor, Object?>(
+      'tasksTable',
+      (entity) => entity.tasksTable,
+      (entity, value) => entity.copyWith(tasksTable: value as String),
+    )),
+    (ZorphyDescriptorField<SqlitePersistenceDescriptor, Object?>(
+      'checkpointsTable',
+      (entity) => entity.checkpointsTable,
+      (entity, value) => entity.copyWith(checkpointsTable: value as String),
+    )),
+    (ZorphyDescriptorField<SqlitePersistenceDescriptor, Object?>(
+      'idempotencyTable',
+      (entity) => entity.idempotencyTable,
+      (entity, value) => entity.copyWith(idempotencyTable: value as String),
+    )),
+    (ZorphyDescriptorField<SqlitePersistenceDescriptor, Object?>(
+      'journalTable',
+      (entity) => entity.journalTable,
+      (entity, value) => entity.copyWith(journalTable: value as String),
+    )),
+    (ZorphyDescriptorField<SqlitePersistenceDescriptor, Object?>(
+      'outboxTable',
+      (entity) => entity.outboxTable,
+      (entity, value) => entity.copyWith(outboxTable: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    SqlitePersistenceDescriptor.tasksTablePointer,
+    SqlitePersistenceDescriptor.checkpointsTablePointer,
+    SqlitePersistenceDescriptor.idempotencyTablePointer,
+    SqlitePersistenceDescriptor.journalTablePointer,
+    SqlitePersistenceDescriptor.outboxTablePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    SqlitePersistenceDescriptor.tasksTablePointer,
+    SqlitePersistenceDescriptor.checkpointsTablePointer,
+    SqlitePersistenceDescriptor.idempotencyTablePointer,
+    SqlitePersistenceDescriptor.journalTablePointer,
+    SqlitePersistenceDescriptor.outboxTablePointer,
+  ];
+
   String get typeName {
     return 'SqlitePersistenceDescriptor';
   }
 
-  List<Field<SqlitePersistenceDescriptor, Object?>> get fields {
+  List<ZorphyDescriptorField<SqlitePersistenceDescriptor, Object?>> get fields {
     return [
-      Field<SqlitePersistenceDescriptor, Object?>(
+      ZorphyDescriptorField<SqlitePersistenceDescriptor, Object?>(
         'tasksTable',
         (entity) => entity.tasksTable,
         (entity, value) => entity.copyWith(tasksTable: value as String),
       ),
-      Field<SqlitePersistenceDescriptor, Object?>(
+      ZorphyDescriptorField<SqlitePersistenceDescriptor, Object?>(
         'checkpointsTable',
         (entity) => entity.checkpointsTable,
         (entity, value) => entity.copyWith(checkpointsTable: value as String),
       ),
-      Field<SqlitePersistenceDescriptor, Object?>(
+      ZorphyDescriptorField<SqlitePersistenceDescriptor, Object?>(
         'idempotencyTable',
         (entity) => entity.idempotencyTable,
         (entity, value) => entity.copyWith(idempotencyTable: value as String),
       ),
-      Field<SqlitePersistenceDescriptor, Object?>(
+      ZorphyDescriptorField<SqlitePersistenceDescriptor, Object?>(
         'journalTable',
         (entity) => entity.journalTable,
         (entity, value) => entity.copyWith(journalTable: value as String),
       ),
-      Field<SqlitePersistenceDescriptor, Object?>(
+      ZorphyDescriptorField<SqlitePersistenceDescriptor, Object?>(
         'outboxTable',
         (entity) => entity.outboxTable,
         (entity, value) => entity.copyWith(outboxTable: value as String),
@@ -4676,12 +5074,25 @@ final class _SqlitePersistenceDescriptorDescriptor
     return SqlitePersistenceDescriptor.fromWire(raw, mode: mode);
   }
 
-  Field<SqlitePersistenceDescriptor, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<SqlitePersistenceDescriptor, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<SqlitePersistenceDescriptor, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -4692,18 +5103,45 @@ final class _FileWalPersistenceDescriptorDescriptor
     implements ZorphyValueDescriptor<FileWalPersistenceDescriptor> {
   const _FileWalPersistenceDescriptorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<FileWalPersistenceDescriptor, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<FileWalPersistenceDescriptor, Object?>(
+      'directoryPath',
+      (entity) => entity.directoryPath,
+      (entity, value) => entity.copyWith(directoryPath: value as String),
+    )),
+    (ZorphyDescriptorField<FileWalPersistenceDescriptor, Object?>(
+      'schemaVersion',
+      (entity) => entity.schemaVersion,
+      (entity, value) => entity.copyWith(schemaVersion: value as int),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    FileWalPersistenceDescriptor.directoryPathPointer,
+    FileWalPersistenceDescriptor.schemaVersionPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    FileWalPersistenceDescriptor.directoryPathPointer,
+    FileWalPersistenceDescriptor.schemaVersionPointer,
+  ];
+
   String get typeName {
     return 'FileWalPersistenceDescriptor';
   }
 
-  List<Field<FileWalPersistenceDescriptor, Object?>> get fields {
+  List<ZorphyDescriptorField<FileWalPersistenceDescriptor, Object?>>
+  get fields {
     return [
-      Field<FileWalPersistenceDescriptor, Object?>(
+      ZorphyDescriptorField<FileWalPersistenceDescriptor, Object?>(
         'directoryPath',
         (entity) => entity.directoryPath,
         (entity, value) => entity.copyWith(directoryPath: value as String),
       ),
-      Field<FileWalPersistenceDescriptor, Object?>(
+      ZorphyDescriptorField<FileWalPersistenceDescriptor, Object?>(
         'schemaVersion',
         (entity) => entity.schemaVersion,
         (entity, value) => entity.copyWith(schemaVersion: value as int),
@@ -4722,14 +5160,410 @@ final class _FileWalPersistenceDescriptorDescriptor
     return FileWalPersistenceDescriptor.fromWire(raw, mode: mode);
   }
 
-  Field<FileWalPersistenceDescriptor, Object?>? fieldByPath(
+  ZorphyDescriptorField<FileWalPersistenceDescriptor, Object?>? fieldByPath(
     String jsonPointer,
   ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<FileWalPersistenceDescriptor, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [ZfaPersistenceDescriptor] (arrrrny/zorphy#1167).
+final class _ZfaPersistenceDescriptorDescriptor
+    implements ZorphyValueDescriptor<ZfaPersistenceDescriptor> {
+  const _ZfaPersistenceDescriptorDescriptor._();
+
+  static final List<ZorphyDescriptorField<ZfaPersistenceDescriptor, Object?>>
+  _descriptorAllFields = [];
+
+  static final List<String> _descriptorPointers = [];
+
+  static final List<String> _descriptorWirePointers = [];
+
+  String get typeName {
+    return 'ZfaPersistenceDescriptor';
+  }
+
+  List<ZorphyDescriptorField<ZfaPersistenceDescriptor, Object?>> get fields {
+    return [];
+  }
+
+  Map<String, Object?> toWire(ZfaPersistenceDescriptor entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaPersistenceDescriptor> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaPersistenceDescriptor.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<ZfaPersistenceDescriptor, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaPersistenceDescriptor, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [EagerSingletonPolicy] (arrrrny/zorphy#1167).
+final class _EagerSingletonPolicyDescriptor
+    implements ZorphyValueDescriptor<EagerSingletonPolicy> {
+  const _EagerSingletonPolicyDescriptor._();
+
+  static final List<ZorphyDescriptorField<EagerSingletonPolicy, Object?>>
+  _descriptorAllFields = [];
+
+  static final List<String> _descriptorPointers = [];
+
+  static final List<String> _descriptorWirePointers = [];
+
+  String get typeName {
+    return 'EagerSingletonPolicy';
+  }
+
+  List<ZorphyDescriptorField<EagerSingletonPolicy, Object?>> get fields {
+    return [];
+  }
+
+  Map<String, Object?> toWire(EagerSingletonPolicy entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<EagerSingletonPolicy> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return EagerSingletonPolicy.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<EagerSingletonPolicy, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<EagerSingletonPolicy, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [LazySingletonPolicy] (arrrrny/zorphy#1167).
+final class _LazySingletonPolicyDescriptor
+    implements ZorphyValueDescriptor<LazySingletonPolicy> {
+  const _LazySingletonPolicyDescriptor._();
+
+  static final List<ZorphyDescriptorField<LazySingletonPolicy, Object?>>
+  _descriptorAllFields = [];
+
+  static final List<String> _descriptorPointers = [];
+
+  static final List<String> _descriptorWirePointers = [];
+
+  String get typeName {
+    return 'LazySingletonPolicy';
+  }
+
+  List<ZorphyDescriptorField<LazySingletonPolicy, Object?>> get fields {
+    return [];
+  }
+
+  Map<String, Object?> toWire(LazySingletonPolicy entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<LazySingletonPolicy> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return LazySingletonPolicy.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<LazySingletonPolicy, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<LazySingletonPolicy, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [ZfaSingletonPolicy] (arrrrny/zorphy#1167).
+final class _ZfaSingletonPolicyDescriptor
+    implements ZorphyValueDescriptor<ZfaSingletonPolicy> {
+  const _ZfaSingletonPolicyDescriptor._();
+
+  static final List<ZorphyDescriptorField<ZfaSingletonPolicy, Object?>>
+  _descriptorAllFields = [];
+
+  static final List<String> _descriptorPointers = [];
+
+  static final List<String> _descriptorWirePointers = [];
+
+  String get typeName {
+    return 'ZfaSingletonPolicy';
+  }
+
+  List<ZorphyDescriptorField<ZfaSingletonPolicy, Object?>> get fields {
+    return [];
+  }
+
+  Map<String, Object?> toWire(ZfaSingletonPolicy entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaSingletonPolicy> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaSingletonPolicy.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<ZfaSingletonPolicy, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaSingletonPolicy, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [RecoverOnStartupPolicy] (arrrrny/zorphy#1167).
+final class _RecoverOnStartupPolicyDescriptor
+    implements ZorphyValueDescriptor<RecoverOnStartupPolicy> {
+  const _RecoverOnStartupPolicyDescriptor._();
+
+  static final List<ZorphyDescriptorField<RecoverOnStartupPolicy, Object?>>
+  _descriptorAllFields = [];
+
+  static final List<String> _descriptorPointers = [];
+
+  static final List<String> _descriptorWirePointers = [];
+
+  String get typeName {
+    return 'RecoverOnStartupPolicy';
+  }
+
+  List<ZorphyDescriptorField<RecoverOnStartupPolicy, Object?>> get fields {
+    return [];
+  }
+
+  Map<String, Object?> toWire(RecoverOnStartupPolicy entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<RecoverOnStartupPolicy> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return RecoverOnStartupPolicy.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<RecoverOnStartupPolicy, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<RecoverOnStartupPolicy, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [DeferRecoveryPolicy] (arrrrny/zorphy#1167).
+final class _DeferRecoveryPolicyDescriptor
+    implements ZorphyValueDescriptor<DeferRecoveryPolicy> {
+  const _DeferRecoveryPolicyDescriptor._();
+
+  static final List<ZorphyDescriptorField<DeferRecoveryPolicy, Object?>>
+  _descriptorAllFields = [];
+
+  static final List<String> _descriptorPointers = [];
+
+  static final List<String> _descriptorWirePointers = [];
+
+  String get typeName {
+    return 'DeferRecoveryPolicy';
+  }
+
+  List<ZorphyDescriptorField<DeferRecoveryPolicy, Object?>> get fields {
+    return [];
+  }
+
+  Map<String, Object?> toWire(DeferRecoveryPolicy entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<DeferRecoveryPolicy> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return DeferRecoveryPolicy.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<DeferRecoveryPolicy, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<DeferRecoveryPolicy, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [ZfaRecoveryPolicy] (arrrrny/zorphy#1167).
+final class _ZfaRecoveryPolicyDescriptor
+    implements ZorphyValueDescriptor<ZfaRecoveryPolicy> {
+  const _ZfaRecoveryPolicyDescriptor._();
+
+  static final List<ZorphyDescriptorField<ZfaRecoveryPolicy, Object?>>
+  _descriptorAllFields = [];
+
+  static final List<String> _descriptorPointers = [];
+
+  static final List<String> _descriptorWirePointers = [];
+
+  String get typeName {
+    return 'ZfaRecoveryPolicy';
+  }
+
+  List<ZorphyDescriptorField<ZfaRecoveryPolicy, Object?>> get fields {
+    return [];
+  }
+
+  Map<String, Object?> toWire(ZfaRecoveryPolicy entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaRecoveryPolicy> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaRecoveryPolicy.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<ZfaRecoveryPolicy, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaRecoveryPolicy, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -4740,28 +5574,67 @@ final class _ZfaTaskRecoveryOutcomeDescriptor
     implements ZorphyValueDescriptor<ZfaTaskRecoveryOutcome> {
   const _ZfaTaskRecoveryOutcomeDescriptor._();
 
+  static final List<ZorphyDescriptorField<ZfaTaskRecoveryOutcome, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ZfaTaskRecoveryOutcome, Object?>(
+      'taskId',
+      (entity) => entity.taskId,
+      (entity, value) => entity.copyWith(taskId: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaTaskRecoveryOutcome, Object?>(
+      'taskName',
+      (entity) => entity.taskName,
+      (entity, value) => entity.copyWith(taskName: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaTaskRecoveryOutcome, Object?>(
+      'durationMillis',
+      (entity) => entity.durationMillis,
+      (entity, value) => entity.copyWith(durationMillis: value as int),
+    )),
+    (ZorphyDescriptorField<ZfaTaskRecoveryOutcome, Object?>(
+      'failureWire',
+      (entity) => entity.failureWire,
+      (entity, value) =>
+          entity.copyWith(failureWire: value as Map<String, Object?>?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ZfaTaskRecoveryOutcome.taskIdPointer,
+    ZfaTaskRecoveryOutcome.taskNamePointer,
+    ZfaTaskRecoveryOutcome.durationMillisPointer,
+    ZfaTaskRecoveryOutcome.failureWirePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ZfaTaskRecoveryOutcome.taskIdPointer,
+    ZfaTaskRecoveryOutcome.taskNamePointer,
+    ZfaTaskRecoveryOutcome.durationMillisPointer,
+    ZfaTaskRecoveryOutcome.failureWirePointer,
+  ];
+
   String get typeName {
     return 'ZfaTaskRecoveryOutcome';
   }
 
-  List<Field<ZfaTaskRecoveryOutcome, Object?>> get fields {
+  List<ZorphyDescriptorField<ZfaTaskRecoveryOutcome, Object?>> get fields {
     return [
-      Field<ZfaTaskRecoveryOutcome, Object?>(
+      ZorphyDescriptorField<ZfaTaskRecoveryOutcome, Object?>(
         'taskId',
         (entity) => entity.taskId,
         (entity, value) => entity.copyWith(taskId: value as String),
       ),
-      Field<ZfaTaskRecoveryOutcome, Object?>(
+      ZorphyDescriptorField<ZfaTaskRecoveryOutcome, Object?>(
         'taskName',
         (entity) => entity.taskName,
         (entity, value) => entity.copyWith(taskName: value as String),
       ),
-      Field<ZfaTaskRecoveryOutcome, Object?>(
+      ZorphyDescriptorField<ZfaTaskRecoveryOutcome, Object?>(
         'durationMillis',
         (entity) => entity.durationMillis,
         (entity, value) => entity.copyWith(durationMillis: value as int),
       ),
-      Field<ZfaTaskRecoveryOutcome, Object?>(
+      ZorphyDescriptorField<ZfaTaskRecoveryOutcome, Object?>(
         'failureWire',
         (entity) => entity.failureWire,
         (entity, value) =>
@@ -4781,12 +5654,25 @@ final class _ZfaTaskRecoveryOutcomeDescriptor
     return ZfaTaskRecoveryOutcome.fromWire(raw, mode: mode);
   }
 
-  Field<ZfaTaskRecoveryOutcome, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ZfaTaskRecoveryOutcome, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaTaskRecoveryOutcome, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -4797,24 +5683,57 @@ final class _ZfaDiBootstrapDescriptorDescriptor
     implements ZorphyValueDescriptor<ZfaDiBootstrapDescriptor> {
   const _ZfaDiBootstrapDescriptorDescriptor._();
 
+  static final List<ZorphyDescriptorField<ZfaDiBootstrapDescriptor, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ZfaDiBootstrapDescriptor, Object?>(
+      'entrypoint',
+      (entity) => entity.entrypoint,
+      (entity, value) => entity.copyWith(entrypoint: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaDiBootstrapDescriptor, Object?>(
+      'singletonPolicy',
+      (entity) => entity.singletonPolicy,
+      (entity, value) =>
+          entity.copyWith(singletonPolicy: value as ZfaSingletonPolicy),
+    )),
+    (ZorphyDescriptorField<ZfaDiBootstrapDescriptor, Object?>(
+      'recoveryPolicy',
+      (entity) => entity.recoveryPolicy,
+      (entity, value) =>
+          entity.copyWith(recoveryPolicy: value as ZfaRecoveryPolicy),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ZfaDiBootstrapDescriptor.entrypointPointer,
+    ZfaDiBootstrapDescriptor.singletonPolicyPointer,
+    ZfaDiBootstrapDescriptor.recoveryPolicyPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ZfaDiBootstrapDescriptor.entrypointPointer,
+    ZfaDiBootstrapDescriptor.singletonPolicyPointer,
+    ZfaDiBootstrapDescriptor.recoveryPolicyPointer,
+  ];
+
   String get typeName {
     return 'ZfaDiBootstrapDescriptor';
   }
 
-  List<Field<ZfaDiBootstrapDescriptor, Object?>> get fields {
+  List<ZorphyDescriptorField<ZfaDiBootstrapDescriptor, Object?>> get fields {
     return [
-      Field<ZfaDiBootstrapDescriptor, Object?>(
+      ZorphyDescriptorField<ZfaDiBootstrapDescriptor, Object?>(
         'entrypoint',
         (entity) => entity.entrypoint,
         (entity, value) => entity.copyWith(entrypoint: value as String),
       ),
-      Field<ZfaDiBootstrapDescriptor, Object?>(
+      ZorphyDescriptorField<ZfaDiBootstrapDescriptor, Object?>(
         'singletonPolicy',
         (entity) => entity.singletonPolicy,
         (entity, value) =>
             entity.copyWith(singletonPolicy: value as ZfaSingletonPolicy),
       ),
-      Field<ZfaDiBootstrapDescriptor, Object?>(
+      ZorphyDescriptorField<ZfaDiBootstrapDescriptor, Object?>(
         'recoveryPolicy',
         (entity) => entity.recoveryPolicy,
         (entity, value) =>
@@ -4834,12 +5753,25 @@ final class _ZfaDiBootstrapDescriptorDescriptor
     return ZfaDiBootstrapDescriptor.fromWire(raw, mode: mode);
   }
 
-  Field<ZfaDiBootstrapDescriptor, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ZfaDiBootstrapDescriptor, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaDiBootstrapDescriptor, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -4850,18 +5782,42 @@ final class _ZfaTestingContractDescriptor
     implements ZorphyValueDescriptor<ZfaTestingContract> {
   const _ZfaTestingContractDescriptor._();
 
+  static final List<ZorphyDescriptorField<ZfaTestingContract, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ZfaTestingContract, Object?>(
+      'injectFakes',
+      (entity) => entity.injectFakes,
+      (entity, value) => entity.copyWith(injectFakes: value as bool),
+    )),
+    (ZorphyDescriptorField<ZfaTestingContract, Object?>(
+      'deterministicClock',
+      (entity) => entity.deterministicClock,
+      (entity, value) => entity.copyWith(deterministicClock: value as bool),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ZfaTestingContract.injectFakesPointer,
+    ZfaTestingContract.deterministicClockPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ZfaTestingContract.injectFakesPointer,
+    ZfaTestingContract.deterministicClockPointer,
+  ];
+
   String get typeName {
     return 'ZfaTestingContract';
   }
 
-  List<Field<ZfaTestingContract, Object?>> get fields {
+  List<ZorphyDescriptorField<ZfaTestingContract, Object?>> get fields {
     return [
-      Field<ZfaTestingContract, Object?>(
+      ZorphyDescriptorField<ZfaTestingContract, Object?>(
         'injectFakes',
         (entity) => entity.injectFakes,
         (entity, value) => entity.copyWith(injectFakes: value as bool),
       ),
-      Field<ZfaTestingContract, Object?>(
+      ZorphyDescriptorField<ZfaTestingContract, Object?>(
         'deterministicClock',
         (entity) => entity.deterministicClock,
         (entity, value) => entity.copyWith(deterministicClock: value as bool),
@@ -4880,12 +5836,25 @@ final class _ZfaTestingContractDescriptor
     return ZfaTestingContract.fromWire(raw, mode: mode);
   }
 
-  Field<ZfaTestingContract, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ZfaTestingContract, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaTestingContract, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -4896,18 +5865,42 @@ final class _ZfaWidgetBridgeDescriptorDescriptor
     implements ZorphyValueDescriptor<ZfaWidgetBridgeDescriptor> {
   const _ZfaWidgetBridgeDescriptorDescriptor._();
 
+  static final List<ZorphyDescriptorField<ZfaWidgetBridgeDescriptor, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ZfaWidgetBridgeDescriptor, Object?>(
+      'mountPoint',
+      (entity) => entity.mountPoint,
+      (entity, value) => entity.copyWith(mountPoint: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaWidgetBridgeDescriptor, Object?>(
+      'hotReload',
+      (entity) => entity.hotReload,
+      (entity, value) => entity.copyWith(hotReload: value as bool),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ZfaWidgetBridgeDescriptor.mountPointPointer,
+    ZfaWidgetBridgeDescriptor.hotReloadPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ZfaWidgetBridgeDescriptor.mountPointPointer,
+    ZfaWidgetBridgeDescriptor.hotReloadPointer,
+  ];
+
   String get typeName {
     return 'ZfaWidgetBridgeDescriptor';
   }
 
-  List<Field<ZfaWidgetBridgeDescriptor, Object?>> get fields {
+  List<ZorphyDescriptorField<ZfaWidgetBridgeDescriptor, Object?>> get fields {
     return [
-      Field<ZfaWidgetBridgeDescriptor, Object?>(
+      ZorphyDescriptorField<ZfaWidgetBridgeDescriptor, Object?>(
         'mountPoint',
         (entity) => entity.mountPoint,
         (entity, value) => entity.copyWith(mountPoint: value as String),
       ),
-      Field<ZfaWidgetBridgeDescriptor, Object?>(
+      ZorphyDescriptorField<ZfaWidgetBridgeDescriptor, Object?>(
         'hotReload',
         (entity) => entity.hotReload,
         (entity, value) => entity.copyWith(hotReload: value as bool),
@@ -4926,12 +5919,25 @@ final class _ZfaWidgetBridgeDescriptorDescriptor
     return ZfaWidgetBridgeDescriptor.fromWire(raw, mode: mode);
   }
 
-  Field<ZfaWidgetBridgeDescriptor, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ZfaWidgetBridgeDescriptor, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaWidgetBridgeDescriptor, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -4942,49 +5948,113 @@ final class _ZfaLayerSpecDescriptor
     implements ZorphyValueDescriptor<ZfaLayerSpec> {
   const _ZfaLayerSpecDescriptor._();
 
+  static final List<ZorphyDescriptorField<ZfaLayerSpec, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ZfaLayerSpec, Object?>(
+      'publicExports',
+      (entity) => entity.publicExports,
+      (entity, value) => entity.copyWith(publicExports: value as List<String>),
+    )),
+    (ZorphyDescriptorField<ZfaLayerSpec, Object?>(
+      'persistence',
+      (entity) => entity.persistence,
+      (entity, value) =>
+          entity.copyWith(persistence: value as ZfaPersistenceDescriptor),
+    )),
+    (ZorphyDescriptorField<ZfaLayerSpec, Object?>(
+      'capabilities',
+      (entity) => entity.capabilities,
+      (entity, value) =>
+          entity.copyWith(capabilities: value as List<ZfaCapabilityDescriptor>),
+    )),
+    (ZorphyDescriptorField<ZfaLayerSpec, Object?>(
+      'links',
+      (entity) => entity.links,
+      (entity, value) => entity.copyWith(links: value as ZfaLinkDescriptor),
+    )),
+    (ZorphyDescriptorField<ZfaLayerSpec, Object?>(
+      'diContract',
+      (entity) => entity.diContract,
+      (entity, value) =>
+          entity.copyWith(diContract: value as ZfaDiBootstrapDescriptor),
+    )),
+    (ZorphyDescriptorField<ZfaLayerSpec, Object?>(
+      'testingContract',
+      (entity) => entity.testingContract,
+      (entity, value) =>
+          entity.copyWith(testingContract: value as ZfaTestingContract),
+    )),
+    (ZorphyDescriptorField<ZfaLayerSpec, Object?>(
+      'flutterBridge',
+      (entity) => entity.flutterBridge,
+      (entity, value) =>
+          entity.copyWith(flutterBridge: value as ZfaWidgetBridgeDescriptor),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ZfaLayerSpec.publicExportsPointer,
+    ZfaLayerSpec.persistencePointer,
+    ZfaLayerSpec.capabilitiesPointer,
+    ZfaLayerSpec.linksPointer,
+    ZfaLayerSpec.diContractPointer,
+    ZfaLayerSpec.testingContractPointer,
+    ZfaLayerSpec.flutterBridgePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ZfaLayerSpec.publicExportsPointer,
+    ZfaLayerSpec.persistencePointer,
+    ZfaLayerSpec.capabilitiesPointer,
+    ZfaLayerSpec.linksPointer,
+    ZfaLayerSpec.diContractPointer,
+    ZfaLayerSpec.testingContractPointer,
+    ZfaLayerSpec.flutterBridgePointer,
+  ];
+
   String get typeName {
     return 'ZfaLayerSpec';
   }
 
-  List<Field<ZfaLayerSpec, Object?>> get fields {
+  List<ZorphyDescriptorField<ZfaLayerSpec, Object?>> get fields {
     return [
-      Field<ZfaLayerSpec, Object?>(
+      ZorphyDescriptorField<ZfaLayerSpec, Object?>(
         'publicExports',
         (entity) => entity.publicExports,
         (entity, value) =>
             entity.copyWith(publicExports: value as List<String>),
       ),
-      Field<ZfaLayerSpec, Object?>(
+      ZorphyDescriptorField<ZfaLayerSpec, Object?>(
         'persistence',
         (entity) => entity.persistence,
         (entity, value) =>
             entity.copyWith(persistence: value as ZfaPersistenceDescriptor),
       ),
-      Field<ZfaLayerSpec, Object?>(
+      ZorphyDescriptorField<ZfaLayerSpec, Object?>(
         'capabilities',
         (entity) => entity.capabilities,
         (entity, value) => entity.copyWith(
           capabilities: value as List<ZfaCapabilityDescriptor>,
         ),
       ),
-      Field<ZfaLayerSpec, Object?>(
+      ZorphyDescriptorField<ZfaLayerSpec, Object?>(
         'links',
         (entity) => entity.links,
         (entity, value) => entity.copyWith(links: value as ZfaLinkDescriptor),
       ),
-      Field<ZfaLayerSpec, Object?>(
+      ZorphyDescriptorField<ZfaLayerSpec, Object?>(
         'diContract',
         (entity) => entity.diContract,
         (entity, value) =>
             entity.copyWith(diContract: value as ZfaDiBootstrapDescriptor),
       ),
-      Field<ZfaLayerSpec, Object?>(
+      ZorphyDescriptorField<ZfaLayerSpec, Object?>(
         'testingContract',
         (entity) => entity.testingContract,
         (entity, value) =>
             entity.copyWith(testingContract: value as ZfaTestingContract),
       ),
-      Field<ZfaLayerSpec, Object?>(
+      ZorphyDescriptorField<ZfaLayerSpec, Object?>(
         'flutterBridge',
         (entity) => entity.flutterBridge,
         (entity, value) =>
@@ -5004,12 +6074,26 @@ final class _ZfaLayerSpecDescriptor
     return ZfaLayerSpec.fromWire(raw, mode: mode);
   }
 
-  Field<ZfaLayerSpec, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ZfaLayerSpec, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaLayerSpec, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -5217,6 +6301,16 @@ final class ZfaPersistenceDescriptorWireCodecs {
             encode: (ZfaPersistenceDescriptor value) => value.toWire(),
             decode: (Map<String, Object?> wire) =>
                 InMemoryPersistenceDescriptor.fromWire(wire).valueOrNull,
+            decodeResult:
+                (
+                  Map<String, Object?> wire, {
+                  ZorphyWireMode? mode,
+                  int? maxDepth,
+                }) => InMemoryPersistenceDescriptor.fromWire(
+                  wire,
+                  mode: mode ?? ZorphyWireMode.tolerant,
+                  maxDepth: maxDepth ?? 64,
+                ),
           ),
           ZorphyWireCodecEntry<ZfaPersistenceDescriptor>(
             typeName: 'sqlite_persistence_descriptor',
@@ -5224,6 +6318,16 @@ final class ZfaPersistenceDescriptorWireCodecs {
             encode: (ZfaPersistenceDescriptor value) => value.toWire(),
             decode: (Map<String, Object?> wire) =>
                 SqlitePersistenceDescriptor.fromWire(wire).valueOrNull,
+            decodeResult:
+                (
+                  Map<String, Object?> wire, {
+                  ZorphyWireMode? mode,
+                  int? maxDepth,
+                }) => SqlitePersistenceDescriptor.fromWire(
+                  wire,
+                  mode: mode ?? ZorphyWireMode.tolerant,
+                  maxDepth: maxDepth ?? 64,
+                ),
           ),
           ZorphyWireCodecEntry<ZfaPersistenceDescriptor>(
             typeName: 'file_wal_persistence_descriptor',
@@ -5231,6 +6335,16 @@ final class ZfaPersistenceDescriptorWireCodecs {
             encode: (ZfaPersistenceDescriptor value) => value.toWire(),
             decode: (Map<String, Object?> wire) =>
                 FileWalPersistenceDescriptor.fromWire(wire).valueOrNull,
+            decodeResult:
+                (
+                  Map<String, Object?> wire, {
+                  ZorphyWireMode? mode,
+                  int? maxDepth,
+                }) => FileWalPersistenceDescriptor.fromWire(
+                  wire,
+                  mode: mode ?? ZorphyWireMode.tolerant,
+                  maxDepth: maxDepth ?? 64,
+                ),
           ),
         ],
       );
@@ -5248,6 +6362,16 @@ final class ZfaSingletonPolicyWireCodecs {
             encode: (ZfaSingletonPolicy value) => value.toWire(),
             decode: (Map<String, Object?> wire) =>
                 EagerSingletonPolicy.fromWire(wire).valueOrNull,
+            decodeResult:
+                (
+                  Map<String, Object?> wire, {
+                  ZorphyWireMode? mode,
+                  int? maxDepth,
+                }) => EagerSingletonPolicy.fromWire(
+                  wire,
+                  mode: mode ?? ZorphyWireMode.tolerant,
+                  maxDepth: maxDepth ?? 64,
+                ),
           ),
           ZorphyWireCodecEntry<ZfaSingletonPolicy>(
             typeName: 'lazy_singleton_policy',
@@ -5255,6 +6379,16 @@ final class ZfaSingletonPolicyWireCodecs {
             encode: (ZfaSingletonPolicy value) => value.toWire(),
             decode: (Map<String, Object?> wire) =>
                 LazySingletonPolicy.fromWire(wire).valueOrNull,
+            decodeResult:
+                (
+                  Map<String, Object?> wire, {
+                  ZorphyWireMode? mode,
+                  int? maxDepth,
+                }) => LazySingletonPolicy.fromWire(
+                  wire,
+                  mode: mode ?? ZorphyWireMode.tolerant,
+                  maxDepth: maxDepth ?? 64,
+                ),
           ),
         ],
       );
@@ -5272,6 +6406,16 @@ final class ZfaRecoveryPolicyWireCodecs {
             encode: (ZfaRecoveryPolicy value) => value.toWire(),
             decode: (Map<String, Object?> wire) =>
                 RecoverOnStartupPolicy.fromWire(wire).valueOrNull,
+            decodeResult:
+                (
+                  Map<String, Object?> wire, {
+                  ZorphyWireMode? mode,
+                  int? maxDepth,
+                }) => RecoverOnStartupPolicy.fromWire(
+                  wire,
+                  mode: mode ?? ZorphyWireMode.tolerant,
+                  maxDepth: maxDepth ?? 64,
+                ),
           ),
           ZorphyWireCodecEntry<ZfaRecoveryPolicy>(
             typeName: 'defer_recovery_policy',
@@ -5279,6 +6423,16 @@ final class ZfaRecoveryPolicyWireCodecs {
             encode: (ZfaRecoveryPolicy value) => value.toWire(),
             decode: (Map<String, Object?> wire) =>
                 DeferRecoveryPolicy.fromWire(wire).valueOrNull,
+            decodeResult:
+                (
+                  Map<String, Object?> wire, {
+                  ZorphyWireMode? mode,
+                  int? maxDepth,
+                }) => DeferRecoveryPolicy.fromWire(
+                  wire,
+                  mode: mode ?? ZorphyWireMode.tolerant,
+                  maxDepth: maxDepth ?? 64,
+                ),
           ),
         ],
       );

@@ -579,6 +579,37 @@ class ZfaIncidentBundleMockData {
   }
 }
 
+class ZfaIncidentBundleWireFixtures {
+  ZfaIncidentBundleWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaIncidentBundleMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('schemaVersion'));
+    maps.add(Map<String, Object?>.of(base)..['schemaVersion'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('appVersion'));
+    maps.add(Map<String, Object?>.of(base)..['appVersion'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['bootId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('clockEpoch'));
+    maps.add(Map<String, Object?>.of(base)..['clockEpoch'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('connectivity'));
+    maps.add(Map<String, Object?>.of(base)..['connectivity'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('storeRevisions'));
+    maps.add(Map<String, Object?>.of(base)..['storeRevisions'] = 'not-a-map');
+    maps.add(Map<String, Object?>.of(base)..remove('droppedRecords'));
+    maps.add(Map<String, Object?>.of(base)..['droppedRecords'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('records'));
+    maps.add(Map<String, Object?>.of(base)..['records'] = 'not-a-list');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -1050,65 +1081,155 @@ final class _ZfaIncidentBundleDescriptor
     implements ZorphyValueDescriptor<ZfaIncidentBundle> {
   const _ZfaIncidentBundleDescriptor._();
 
+  static final List<ZorphyDescriptorField<ZfaIncidentBundle, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ZfaIncidentBundle, Object?>(
+      'schemaVersion',
+      (entity) => entity.schemaVersion,
+      (entity, value) => entity.copyWith(schemaVersion: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaIncidentBundle, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<ZfaIncidentBundle, Object?>(
+      'appVersion',
+      (entity) => entity.appVersion,
+      (entity, value) => entity.copyWith(appVersion: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaIncidentBundle, Object?>(
+      'bootId',
+      (entity) => entity.bootId,
+      (entity, value) => entity.copyWith(bootId: value as String?),
+    )),
+    (ZorphyDescriptorField<ZfaIncidentBundle, Object?>(
+      'clockEpoch',
+      (entity) => entity.clockEpoch,
+      (entity, value) => entity.copyWith(clockEpoch: value as DateTime),
+    )),
+    (ZorphyDescriptorField<ZfaIncidentBundle, Object?>(
+      'connectivity',
+      (entity) => entity.connectivity,
+      (entity, value) => entity.copyWith(connectivity: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaIncidentBundle, Object?>(
+      'marketContext',
+      (entity) => entity.marketContext,
+      (entity, value) =>
+          entity.copyWith(marketContext: value as ZfaMarketContext?),
+    )),
+    (ZorphyDescriptorField<ZfaIncidentBundle, Object?>(
+      'storeRevisions',
+      (entity) => entity.storeRevisions,
+      (entity, value) =>
+          entity.copyWith(storeRevisions: value as Map<String, String>),
+    )),
+    (ZorphyDescriptorField<ZfaIncidentBundle, Object?>(
+      'failure',
+      (entity) => entity.failure,
+      (entity, value) => entity.copyWith(failure: value as AppFailure?),
+    )),
+    (ZorphyDescriptorField<ZfaIncidentBundle, Object?>(
+      'droppedRecords',
+      (entity) => entity.droppedRecords,
+      (entity, value) => entity.copyWith(droppedRecords: value as int),
+    )),
+    (ZorphyDescriptorField<ZfaIncidentBundle, Object?>(
+      'records',
+      (entity) => entity.records,
+      (entity, value) =>
+          entity.copyWith(records: value as List<ZfaFlightRecord>),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ZfaIncidentBundle.schemaVersionPointer,
+    ZfaIncidentBundle.createdAtPointer,
+    ZfaIncidentBundle.appVersionPointer,
+    ZfaIncidentBundle.bootIdPointer,
+    ZfaIncidentBundle.clockEpochPointer,
+    ZfaIncidentBundle.connectivityPointer,
+    ZfaIncidentBundle.marketContextPointer,
+    ZfaIncidentBundle.storeRevisionsPointer,
+    ZfaIncidentBundle.failurePointer,
+    ZfaIncidentBundle.droppedRecordsPointer,
+    ZfaIncidentBundle.recordsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ZfaIncidentBundle.schemaVersionPointer,
+    ZfaIncidentBundle.createdAtPointer,
+    ZfaIncidentBundle.appVersionPointer,
+    ZfaIncidentBundle.bootIdPointer,
+    ZfaIncidentBundle.clockEpochPointer,
+    ZfaIncidentBundle.connectivityPointer,
+    ZfaIncidentBundle.marketContextPointer,
+    ZfaIncidentBundle.storeRevisionsPointer,
+    ZfaIncidentBundle.failurePointer,
+    ZfaIncidentBundle.droppedRecordsPointer,
+    ZfaIncidentBundle.recordsPointer,
+  ];
+
   String get typeName {
     return 'ZfaIncidentBundle';
   }
 
-  List<Field<ZfaIncidentBundle, Object?>> get fields {
+  List<ZorphyDescriptorField<ZfaIncidentBundle, Object?>> get fields {
     return [
-      Field<ZfaIncidentBundle, Object?>(
+      ZorphyDescriptorField<ZfaIncidentBundle, Object?>(
         'schemaVersion',
         (entity) => entity.schemaVersion,
         (entity, value) => entity.copyWith(schemaVersion: value as String),
       ),
-      Field<ZfaIncidentBundle, Object?>(
+      ZorphyDescriptorField<ZfaIncidentBundle, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<ZfaIncidentBundle, Object?>(
+      ZorphyDescriptorField<ZfaIncidentBundle, Object?>(
         'appVersion',
         (entity) => entity.appVersion,
         (entity, value) => entity.copyWith(appVersion: value as String),
       ),
-      Field<ZfaIncidentBundle, Object?>(
+      ZorphyDescriptorField<ZfaIncidentBundle, Object?>(
         'bootId',
         (entity) => entity.bootId,
         (entity, value) => entity.copyWith(bootId: value as String?),
       ),
-      Field<ZfaIncidentBundle, Object?>(
+      ZorphyDescriptorField<ZfaIncidentBundle, Object?>(
         'clockEpoch',
         (entity) => entity.clockEpoch,
         (entity, value) => entity.copyWith(clockEpoch: value as DateTime),
       ),
-      Field<ZfaIncidentBundle, Object?>(
+      ZorphyDescriptorField<ZfaIncidentBundle, Object?>(
         'connectivity',
         (entity) => entity.connectivity,
         (entity, value) => entity.copyWith(connectivity: value as String),
       ),
-      Field<ZfaIncidentBundle, Object?>(
+      ZorphyDescriptorField<ZfaIncidentBundle, Object?>(
         'marketContext',
         (entity) => entity.marketContext,
         (entity, value) =>
             entity.copyWith(marketContext: value as ZfaMarketContext?),
       ),
-      Field<ZfaIncidentBundle, Object?>(
+      ZorphyDescriptorField<ZfaIncidentBundle, Object?>(
         'storeRevisions',
         (entity) => entity.storeRevisions,
         (entity, value) =>
             entity.copyWith(storeRevisions: value as Map<String, String>),
       ),
-      Field<ZfaIncidentBundle, Object?>(
+      ZorphyDescriptorField<ZfaIncidentBundle, Object?>(
         'failure',
         (entity) => entity.failure,
         (entity, value) => entity.copyWith(failure: value as AppFailure?),
       ),
-      Field<ZfaIncidentBundle, Object?>(
+      ZorphyDescriptorField<ZfaIncidentBundle, Object?>(
         'droppedRecords',
         (entity) => entity.droppedRecords,
         (entity, value) => entity.copyWith(droppedRecords: value as int),
       ),
-      Field<ZfaIncidentBundle, Object?>(
+      ZorphyDescriptorField<ZfaIncidentBundle, Object?>(
         'records',
         (entity) => entity.records,
         (entity, value) =>
@@ -1128,12 +1249,25 @@ final class _ZfaIncidentBundleDescriptor
     return ZfaIncidentBundle.fromWire(raw, mode: mode);
   }
 
-  Field<ZfaIncidentBundle, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ZfaIncidentBundle, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaIncidentBundle, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

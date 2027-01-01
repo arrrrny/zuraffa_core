@@ -251,6 +251,63 @@ void main() {
     });
   });
   group('ZfaDiffReport generated contract', () {
+    test('round-trips, compares structurally, and renders every field', () {
+      final baseline = ZfaDiffReport.fromTrusted(
+        rows: <ZfaDiffRow>[
+          ZfaDiffRow.fromTrusted(
+            behavior: 'behavior-alpha-2',
+            outcome: ZfaDiffClass.parity,
+            worldPassed: true,
+            realPassed: true,
+            payloadsEqual: true,
+          ),
+        ],
+        unrehearsedStorms: <String>['unrehearsedStormsItem-alpha-2'],
+        verdict: ZfaDiffVerdict.pass,
+      );
+      final clone = ZfaDiffReport.fromTrusted(
+        rows: <ZfaDiffRow>[
+          ZfaDiffRow.fromTrusted(
+            behavior: 'behavior-alpha-2',
+            outcome: ZfaDiffClass.parity,
+            worldPassed: true,
+            realPassed: true,
+            payloadsEqual: true,
+          ),
+        ],
+        unrehearsedStorms: <String>['unrehearsedStormsItem-alpha-2'],
+        verdict: ZfaDiffVerdict.pass,
+      );
+      expect(baseline, equals(clone));
+      expect(clone, equals(baseline));
+      expect(baseline.hashCode, equals(clone.hashCode));
+      expect(baseline, isNot(equals(Object())));
+      expect(baseline.copyWith(), equals(baseline));
+      final wire = baseline.toWire();
+      final decoded = ZfaDiffReport.fromWire(Map<String, Object?>.of(wire));
+      expect(decoded.isOk, isTrue);
+      expect(decoded.valueOrNull, equals(baseline));
+      expect(decoded.getOrThrow().hashCode, equals(baseline.hashCode));
+      final trusted = ZfaDiffReport.fromTrusted(
+        rows: <ZfaDiffRow>[
+          ZfaDiffRow.fromTrusted(
+            behavior: 'behavior-alpha-2',
+            outcome: ZfaDiffClass.parity,
+            worldPassed: true,
+            realPassed: true,
+            payloadsEqual: true,
+          ),
+        ],
+        unrehearsedStorms: <String>['unrehearsedStormsItem-alpha-1'],
+        verdict: ZfaDiffVerdict.pass,
+      );
+      expect(trusted, isA<ZfaDiffReport>());
+      final rendered = baseline.toString();
+      expect(rendered, contains('ZfaDiffReport'));
+      expect(rendered, contains('rows'));
+      expect(rendered, contains('unrehearsedStorms'));
+      expect(rendered, contains('verdict'));
+    });
     test('resolves every declared JSON pointer', () {
       final lensRows = ZfaDiffReport.resolvePath('/rows');
       expect(lensRows, isNotNull);
@@ -264,20 +321,198 @@ void main() {
       expect(lensVerdict, isNotNull);
       expect(lensVerdict!.path, equals('/verdict'));
     });
-    test('rejects a wire missing a required field', () {
-      final emptyWire = <String, Object?>{};
-      final emptyResultWire = Map<String, Object?>.of(emptyWire);
-      final emptyResult = ZfaDiffReport.fromWire(emptyResultWire);
-      expect(emptyResult.isOk, isFalse);
-      expect(emptyResult, isA<BoundaryErr<ZfaDiffReport>>());
+    test('isolates every field in ==, hashCode and copyWith', () {
+      final baseline = ZfaDiffReport.fromTrusted(
+        rows: <ZfaDiffRow>[
+          ZfaDiffRow.fromTrusted(
+            behavior: 'behavior-alpha-2',
+            outcome: ZfaDiffClass.parity,
+            worldPassed: true,
+            realPassed: true,
+            payloadsEqual: true,
+          ),
+        ],
+        unrehearsedStorms: <String>['unrehearsedStormsItem-alpha-2'],
+        verdict: ZfaDiffVerdict.pass,
+      );
+      final updated0 = baseline.copyWith(
+        rows: <ZfaDiffRow>[
+          ZfaDiffRow.fromTrusted(
+            behavior: 'behavior-alpha-2',
+            outcome: ZfaDiffClass.parity,
+            worldPassed: true,
+            realPassed: true,
+            payloadsEqual: true,
+          ),
+          ZfaDiffRow.fromTrusted(
+            behavior: 'behavior-beta-5',
+            outcome: ZfaDiffClass.stormProof,
+            worldPassed: false,
+            realPassed: false,
+            payloadsEqual: false,
+          ),
+        ],
+      );
       expect(
-        (emptyResult as BoundaryErr<ZfaDiffReport>).violations.any(
+        updated0.rows,
+        equals(<ZfaDiffRow>[
+          ZfaDiffRow.fromTrusted(
+            behavior: 'behavior-alpha-2',
+            outcome: ZfaDiffClass.parity,
+            worldPassed: true,
+            realPassed: true,
+            payloadsEqual: true,
+          ),
+          ZfaDiffRow.fromTrusted(
+            behavior: 'behavior-beta-5',
+            outcome: ZfaDiffClass.stormProof,
+            worldPassed: false,
+            realPassed: false,
+            payloadsEqual: false,
+          ),
+        ]),
+      );
+      expect(updated0, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated0)));
+      expect(updated0 != baseline, isTrue);
+      expect(baseline != updated0, isTrue);
+      expect(updated0.hashCode, isNot(equals(baseline.hashCode)));
+      final updated1 = baseline.copyWith(
+        unrehearsedStorms: <String>[
+          'unrehearsedStormsItem-alpha-2',
+          'unrehearsedStormsItem-beta-3',
+        ],
+      );
+      expect(
+        updated1.unrehearsedStorms,
+        equals(<String>[
+          'unrehearsedStormsItem-alpha-2',
+          'unrehearsedStormsItem-beta-3',
+        ]),
+      );
+      expect(updated1, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated1)));
+      expect(updated1 != baseline, isTrue);
+      expect(baseline != updated1, isTrue);
+      expect(updated1.hashCode, isNot(equals(baseline.hashCode)));
+      final updated2 = baseline.copyWith(verdict: ZfaDiffVerdict.drift);
+      expect(updated2.verdict, equals(ZfaDiffVerdict.drift));
+      expect(updated2, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated2)));
+      expect(updated2 != baseline, isTrue);
+      expect(baseline != updated2, isTrue);
+      expect(updated2.hashCode, isNot(equals(baseline.hashCode)));
+    });
+    test('names the offending pointer on a bad wire field', () {
+      final baseline = ZfaDiffReport.fromTrusted(
+        rows: <ZfaDiffRow>[
+          ZfaDiffRow.fromTrusted(
+            behavior: 'behavior-alpha-2',
+            outcome: ZfaDiffClass.parity,
+            worldPassed: true,
+            realPassed: true,
+            payloadsEqual: true,
+          ),
+        ],
+        unrehearsedStorms: <String>['unrehearsedStormsItem-alpha-2'],
+        verdict: ZfaDiffVerdict.pass,
+      );
+      final validWire = baseline.toWire();
+      final bad0Wire = Map<String, Object?>.of(validWire);
+      bad0Wire['rows'] = Object();
+      final bad0 = ZfaDiffReport.fromWire(bad0Wire);
+      expect(bad0.isOk, isFalse);
+      expect(bad0, isA<BoundaryErr<ZfaDiffReport>>());
+      expect(
+        (bad0 as BoundaryErr<ZfaDiffReport>).violations.any(
           (FieldViolation v) =>
               v.path == '/rows' && v.expected.isNotEmpty && v.actual.isNotEmpty,
         ),
         isTrue,
       );
-      expect(() => emptyResult.getOrThrow(), throwsStateError);
+      expect(() => bad0.getOrThrow(), throwsStateError);
+      final bad1Wire = Map<String, Object?>.of(validWire);
+      bad1Wire['unrehearsedStorms'] = Object();
+      final bad1 = ZfaDiffReport.fromWire(bad1Wire);
+      expect(bad1.isOk, isFalse);
+      expect(bad1, isA<BoundaryErr<ZfaDiffReport>>());
+      expect(
+        (bad1 as BoundaryErr<ZfaDiffReport>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/unrehearsedStorms' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad1.getOrThrow(), throwsStateError);
+      final bad2Wire = Map<String, Object?>.of(validWire);
+      bad2Wire['verdict'] = Object();
+      final bad2 = ZfaDiffReport.fromWire(bad2Wire);
+      expect(bad2.isOk, isFalse);
+      expect(bad2, isA<BoundaryErr<ZfaDiffReport>>());
+      expect(
+        (bad2 as BoundaryErr<ZfaDiffReport>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/verdict' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad2.getOrThrow(), throwsStateError);
+    });
+    test('describes every field with its own wire key and pointer', () {
+      expect(ZfaDiffReportFields.rows.name, equals('rows'));
+      expect(ZfaDiffReportFields.rows.jsonKey, equals('rows'));
+      expect(ZfaDiffReportFields.rows.pointer, equals('/rows'));
+      expect(
+        ZfaDiffReportFields.unrehearsedStorms.name,
+        equals('unrehearsedStorms'),
+      );
+      expect(
+        ZfaDiffReportFields.unrehearsedStorms.jsonKey,
+        equals('unrehearsedStorms'),
+      );
+      expect(
+        ZfaDiffReportFields.unrehearsedStorms.pointer,
+        equals('/unrehearsedStorms'),
+      );
+      expect(ZfaDiffReportFields.verdict.name, equals('verdict'));
+      expect(ZfaDiffReportFields.verdict.jsonKey, equals('verdict'));
+      expect(ZfaDiffReportFields.verdict.pointer, equals('/verdict'));
+      expect(ZfaDiffReportFields.all.length, 3);
+      expect(ZfaDiffReportFields.all.first.name, equals('rows'));
+      expect(
+        ZfaDiffReportFields.all.map((f) => f.name).toSet(),
+        equals(<String>{'rows', 'unrehearsedStorms', 'verdict'}),
+      );
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = ZfaDiffReportMockData.single(seed: 3);
+      expect(seededOnce, equals(ZfaDiffReportMockData.single(seed: 3)));
+      final seededList = ZfaDiffReportMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(ZfaDiffReportMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(ZfaDiffReportMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(ZfaDiffReportMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(ZfaDiffReportMockData.single(seed: 3)),
+      );
+      expect(
+        ZfaDiffReportMockData.single(seed: 3),
+        isNot(equals(ZfaDiffReportMockData.single(seed: 9))),
+      );
     });
   });
 }
