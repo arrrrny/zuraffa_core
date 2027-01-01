@@ -104,8 +104,16 @@ mixin _JsonlJournalWalPart on _JsonlHelpers {
 
   Future<void> compactThrough(int sequenceNumber) {
     return serialized(() async {
+      // #811 / #2335: compactThrough is inclusive through [sequenceNumber] for
+      // COMMITTED records but RETAINS pending ones — dropping a pending record
+      // at/below the boundary would lose an in-flight intent. Mirrors the
+      // zuraffa_codegen emitter's retain-pending compactThrough.
       final doomed = _journal.values
-          .where((r) => r.sequence <= sequenceNumber)
+          .where(
+            (r) =>
+                r.sequence <= sequenceNumber &&
+                r.status != ZfaWalStatus.pending,
+          )
           .map((r) => r.recordId)
           .toList();
       final removed = <String, ZfaWalRecord>{};

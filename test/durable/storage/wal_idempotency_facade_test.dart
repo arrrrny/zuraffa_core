@@ -87,16 +87,40 @@ void main() {
         ); // maxSequence is not reset by compaction
       });
 
-      test('WAL: markCommitted on an unknown id is a no-op; compactThrough removes <= seq', () async {
+      test('WAL: markCommitted on an unknown id is a no-op; compactThrough drops committed <= seq but retains pending', () async {
         final storage = await open();
         addTearDown(() => close(storage));
         final r1 = wal(1);
         await storage.append(r1);
         await storage.markCommitted('does-not-exist'); // no-op
         expect((await storage.readAll()).length, 1);
-        await storage.compactThrough(99); // removes everything <= 99
-        expect(await storage.readAll(), isEmpty);
+        // #811: compactThrough is inclusive through the boundary for COMMITTED
+        // records but RETAINS pending ones. r1 is pending, so it must survive
+        // compactThrough(99); the old drop-all wrongly removed it.
+        await storage.compactThrough(99);
+        expect(await storage.readAll(), <ZfaWalRecord>[r1]);
       });
+
+      test(
+        'WAL: compactThrough drops committed <= seq but retains pending <= seq',
+        () async {
+          final storage = await open();
+          addTearDown(() => close(storage));
+          final r1 = wal(1);
+          final r2 = wal(2);
+          await storage.append(r1);
+          await storage.append(r2);
+          await storage.markCommitted(r1.recordId); // r1 committed, r2 pending
+          // compactThrough(2): r1 committed <= 2 -> dropped; r2 pending <= 2 -> retained.
+          await storage.compactThrough(2);
+          expect(
+            (await storage.readAll())
+                .map((ZfaWalRecord r) => r.sequence)
+                .toList(),
+            [2],
+          );
+        },
+      );
     });
   }
 

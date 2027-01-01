@@ -160,7 +160,13 @@ final class InMemoryJournalStorage
 
   @override
   Future<void> compactThrough(int sequenceNumber) async {
-    _records.removeWhere((record) => record.sequence <= sequenceNumber);
+    // #811 / #2335: drop committed records at/below the boundary but RETAIN
+    // pending ones (an in-flight intent must not be compacted away).
+    _records.removeWhere(
+      (record) =>
+          record.sequence <= sequenceNumber &&
+          record.status != ZfaWalStatus.pending,
+    );
   }
 
   @override

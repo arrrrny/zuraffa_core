@@ -112,6 +112,43 @@ void runJournalStorageConformanceSuite<B>({
       );
     });
 
+    harness.test('compactThrough drops committed <= sequenceNumber but retains pending <= sequenceNumber', () async {
+      final store = await createBackingStore();
+      final storage = await openHandle(store);
+
+      ZfaWalRecord rec(int sequence) => ZfaWalRecord.fromTrusted(
+        sequence: sequence,
+        intentName: 'RetentionIntent$sequence',
+        intentDigest: 'digest-ret$sequence',
+        wirePayload: <String, Object?>{'seq': sequence},
+        replaySafe: true,
+        status: ZfaWalStatus.pending,
+      );
+
+      final c1 = rec(1); // committed, below the boundary
+      final p1 = rec(2); // pending, AT the boundary
+      final c2 = rec(3); // committed, past the boundary
+      await storage.append(c1);
+      await storage.append(p1);
+      await storage.append(c2);
+      await storage.markCommitted(c1.recordId);
+      await storage.markCommitted(c2.recordId);
+
+      // Compact through 2: c1 (committed, <= 2) must be dropped, p1 (pending,
+      // at the boundary) RETAINED, and c2 (committed, > 2) retained — the
+      // compaction must neither drop a pending record at/below the boundary
+      // nor evict one past it. Drop-all returns [c2]; over-eviction (N+1)
+      // returns [p1]; only the retain-pending contract returns [p1, c2].
+      await storage.compactThrough(2);
+      harness.expectEqual(
+        await storage.readAll(),
+        <ZfaWalRecord>[p1, c2.copyWith(status: ZfaWalStatus.committed)],
+        reason:
+            'compactThrough dropped a pending record at/below the boundary '
+            'or evicted past it (retain-pending, no over-eviction required)',
+      );
+    });
+
     if (closeHandle != null) {
       harness.test('retains uncommitted records and maxSequence across handle close and reopen', () async {
         final store = await createBackingStore();

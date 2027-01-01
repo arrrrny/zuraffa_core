@@ -512,8 +512,10 @@ Future<void> main(List<String> args) async {
         final store = newStore();
         final s = await JsonlDurableStorage.open(store);
         addTearDown(s.close);
-        await s.append(walRecord(1));
-        await s.append(walRecord(2));
+        final r1 = walRecord(1);
+        final r2 = walRecord(2);
+        await s.append(r1);
+        await s.append(r2);
         final tmpDir = Directory('${store.path}.tmp')..createSync();
         addTearDown(() {
           if (tmpDir.existsSync()) tmpDir.deleteSync(recursive: true);
@@ -523,10 +525,16 @@ Future<void> main(List<String> args) async {
           throwsA(isA<FileSystemException>()),
         );
         tmpDir.deleteSync();
+        // The failed compaction restored the in-memory journal: both records
+        // were pending and nothing was dropped by the failed attempt (#811
+        // retains pending, so a failed compact-through drops nothing).
         expect(
           (await s.readAll()).map((ZfaWalRecord r) => r.sequence).toList(),
           <int>[1, 2],
         );
+        // A successful compaction after recovery drops the COMMITTED r1 and
+        // retains the PENDING r2 (#811 retain-pending contract).
+        await s.markCommitted(r1.recordId);
         await s.compactThrough(1);
         expect(
           (await s.readAll()).map((ZfaWalRecord r) => r.sequence).toList(),
