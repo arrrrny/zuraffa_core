@@ -2,6 +2,12 @@ part of 'zfa_task_runner.dart';
 
 abstract interface class ZfaPhaseRuntime {
   ZfaContext get context;
+
+  /// The current attempt number: the attempts already recorded plus this one.
+  ///
+  /// TODO(876): wired to the owned attempt count in the green commit.
+  int get attempt;
+
   String get taskId;
   String get phaseName;
 
@@ -88,6 +94,10 @@ final class _BoundPhaseRuntime implements ZfaPhaseRuntime {
   final Duration leaseDuration;
   final Future<bool> Function(int newLeaseExpiresAtMillis) renewLeaseAt;
   final ZfaTaskRunner runner;
+
+  // TODO(876): return the current attempt once wired in the green commit.
+  @override
+  int get attempt => 0;
 
   /// The due instant of a child this phase left parked, or `null`.
   ///

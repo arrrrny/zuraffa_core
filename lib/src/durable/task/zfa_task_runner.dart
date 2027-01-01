@@ -92,6 +92,9 @@ final class ZfaTaskRunner {
   /// counted, only the run it then performs.
   final TelemetryInstrumentation? telemetry;
 
+  // TODO(876): invoked after a park in the green commit.
+  final void Function(int attempt, int nextAttemptAtMillis)? onTaskParked;
+
   ZfaTaskRunner({
     required this.storage,
     required this.ownerId,
@@ -100,6 +103,7 @@ final class ZfaTaskRunner {
     this.retryPolicy = const ZfaTaskRetryPolicy.noRetry(),
     this.maxPausedFlushes = 1024,
     this.telemetry,
+    this.onTaskParked,
     ZfaConnectivityService? connectivity,
   }) : assert(maxPausedFlushes > 0, 'maxPausedFlushes must be positive'),
        _connectivity = connectivity {
