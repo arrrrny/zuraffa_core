@@ -393,7 +393,7 @@ exit 0
     expect(
       proof,
       contains(
-        'bash scripts/install_pub_global.sh zuraffa_codegen 8.0.0-dev.72',
+        'bash scripts/install_pub_global.sh zuraffa_codegen 8.0.0-dev.71',
       ),
     );
     expect(proof, isNot(contains('run: dart pub global activate')));
