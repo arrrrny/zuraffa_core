@@ -33,7 +33,8 @@ extension ZfaDescriptorPrincipalKey<T extends ZorphyEntityBase<Object?>>
   /// The wire shape is decided by the descriptor's identity arity, never by the
   /// key's runtime type ([zfaEncodePrincipalKey]), so reading `first` here stays
   /// honest for both shapes.
-  Field<T, Object?> get zfaPrincipalKeyField => principalKeyFields.first;
+  ZorphyDescriptorField<T, Object?> get zfaPrincipalKeyField =>
+      principalKeyFields.first;
 
   /// The ordered identity of [entity]: the single component's value when the
   /// descriptor declares one key field, the components map when it declares

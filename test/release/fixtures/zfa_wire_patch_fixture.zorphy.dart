@@ -359,8 +359,11 @@ final class ZfaWireDraftPatch implements ZorphyPatch<ZfaWireDraft> {
   }
 
   static ZorphyBoundaryResult<ZfaWireDraftPatch> fromWire(
-    Map<String, Object?> raw,
-  ) {
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -613,6 +616,37 @@ final class _ZfaWireDraftDescriptor
         ZorphySingleKeyDigestible<ZfaWireDraft> {
   const _ZfaWireDraftDescriptor._();
 
+  static final List<ZorphyDescriptorField<ZfaWireDraft, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ZfaWireDraft, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaWireDraft, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaWireDraft, Object?>(
+      'revision',
+      (entity) => entity.revision,
+      (entity, value) => entity.copyWith(revision: value as int),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ZfaWireDraft.idPointer,
+    ZfaWireDraft.namePointer,
+    ZfaWireDraft.revisionPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ZfaWireDraft.idPointer,
+    ZfaWireDraft.namePointer,
+    ZfaWireDraft.revisionPointer,
+  ];
+
   String get typeName {
     return 'ZfaWireDraft';
   }
@@ -626,9 +660,9 @@ final class _ZfaWireDraftDescriptor
     return null;
   }
 
-  List<Field<ZfaWireDraft, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<ZfaWireDraft, Object?>> get principalKeyFields {
     return [
-      Field<ZfaWireDraft, Object?>(
+      ZorphyDescriptorField<ZfaWireDraft, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -636,7 +670,7 @@ final class _ZfaWireDraftDescriptor
     ];
   }
 
-  Field<ZfaWireDraft, Object?> get principalKeyField {
+  ZorphyDescriptorField<ZfaWireDraft, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -700,19 +734,19 @@ final class _ZfaWireDraftDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<ZfaWireDraft, Object?>> get fields {
+  List<ZorphyDescriptorField<ZfaWireDraft, Object?>> get fields {
     return [
-      Field<ZfaWireDraft, Object?>(
+      ZorphyDescriptorField<ZfaWireDraft, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<ZfaWireDraft, Object?>(
+      ZorphyDescriptorField<ZfaWireDraft, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<ZfaWireDraft, Object?>(
+      ZorphyDescriptorField<ZfaWireDraft, Object?>(
         'revision',
         (entity) => entity.revision,
         (entity, value) => entity.copyWith(revision: value as int),
@@ -774,23 +808,17 @@ final class _ZfaWireDraftDescriptor
     return entity.id;
   }
 
-  Field<ZfaWireDraft, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<ZfaWireDraft, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(
     ZorphyPatch<ZfaWireDraft> a,
     ZorphyPatch<ZfaWireDraft> b,
   ) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<ZfaWireDraft> composePatches(
@@ -798,5 +826,23 @@ final class _ZfaWireDraftDescriptor
     ZorphyPatch<ZfaWireDraft> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<ZfaWireDraft, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

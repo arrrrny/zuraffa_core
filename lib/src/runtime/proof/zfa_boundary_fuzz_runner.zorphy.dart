@@ -325,6 +325,30 @@ class ZfaFuzzCaseMockData {
   }
 }
 
+class ZfaFuzzCaseWireFixtures {
+  ZfaFuzzCaseWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaFuzzCaseMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('pointer'));
+    maps.add(Map<String, Object?>.of(base)..['pointer'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('category'));
+    maps.add(Map<String, Object?>.of(base)..['category'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('wire'));
+    maps.add(Map<String, Object?>.of(base)..['wire'] = 'not-a-map');
+    maps.add(Map<String, Object?>.of(base)..remove('corpusIndex'));
+    maps.add(Map<String, Object?>.of(base)..['corpusIndex'] = 'not-an-int');
+    return maps;
+  }
+}
+
 final class ZfaFuzzOutcome
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
@@ -567,6 +591,23 @@ class ZfaFuzzOutcomeMockData {
   }
 }
 
+class ZfaFuzzOutcomeWireFixtures {
+  ZfaFuzzOutcomeWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaFuzzOutcomeMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('probe'));
+    maps.add(Map<String, Object?>.of(base)..remove('refused'));
+    maps.add(Map<String, Object?>.of(base)..['refused'] = 'not-a-bool');
+    return maps;
+  }
+}
+
 final class ZfaFuzzRejection
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
@@ -776,6 +817,24 @@ class ZfaFuzzRejectionMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class ZfaFuzzRejectionWireFixtures {
+  ZfaFuzzRejectionWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaFuzzRejectionMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('index'));
+    maps.add(Map<String, Object?>.of(base)..['index'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('reason'));
+    maps.add(Map<String, Object?>.of(base)..['reason'] = 12345);
+    return maps;
   }
 }
 
@@ -1089,6 +1148,26 @@ class ZfaFuzzReportMockData {
 
   static List<ZfaFuzzReport> list({int count = 10}) {
     return List<ZfaFuzzReport>.generate(count, (index) => single(seed: index));
+  }
+}
+
+class ZfaFuzzReportWireFixtures {
+  ZfaFuzzReportWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaFuzzReportMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('rows'));
+    maps.add(Map<String, Object?>.of(base)..['rows'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('rejected'));
+    maps.add(Map<String, Object?>.of(base)..['rejected'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('corpusSize'));
+    maps.add(Map<String, Object?>.of(base)..['corpusSize'] = 'not-an-int');
+    return maps;
   }
 }
 
@@ -1586,33 +1665,78 @@ final class _ZfaFuzzCaseDescriptor
     implements ZorphyValueDescriptor<ZfaFuzzCase> {
   const _ZfaFuzzCaseDescriptor._();
 
+  static final List<ZorphyDescriptorField<ZfaFuzzCase, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ZfaFuzzCase, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaFuzzCase, Object?>(
+      'pointer',
+      (entity) => entity.pointer,
+      (entity, value) => entity.copyWith(pointer: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaFuzzCase, Object?>(
+      'category',
+      (entity) => entity.category,
+      (entity, value) => entity.copyWith(category: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaFuzzCase, Object?>(
+      'wire',
+      (entity) => entity.wire,
+      (entity, value) => entity.copyWith(wire: value as Map<String, Object?>),
+    )),
+    (ZorphyDescriptorField<ZfaFuzzCase, Object?>(
+      'corpusIndex',
+      (entity) => entity.corpusIndex,
+      (entity, value) => entity.copyWith(corpusIndex: value as int),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ZfaFuzzCase.idPointer,
+    ZfaFuzzCase.pointerPointer,
+    ZfaFuzzCase.categoryPointer,
+    ZfaFuzzCase.wirePointer,
+    ZfaFuzzCase.corpusIndexPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ZfaFuzzCase.idPointer,
+    ZfaFuzzCase.pointerPointer,
+    ZfaFuzzCase.categoryPointer,
+    ZfaFuzzCase.wirePointer,
+    ZfaFuzzCase.corpusIndexPointer,
+  ];
+
   String get typeName {
     return 'ZfaFuzzCase';
   }
 
-  List<Field<ZfaFuzzCase, Object?>> get fields {
+  List<ZorphyDescriptorField<ZfaFuzzCase, Object?>> get fields {
     return [
-      Field<ZfaFuzzCase, Object?>(
+      ZorphyDescriptorField<ZfaFuzzCase, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<ZfaFuzzCase, Object?>(
+      ZorphyDescriptorField<ZfaFuzzCase, Object?>(
         'pointer',
         (entity) => entity.pointer,
         (entity, value) => entity.copyWith(pointer: value as String),
       ),
-      Field<ZfaFuzzCase, Object?>(
+      ZorphyDescriptorField<ZfaFuzzCase, Object?>(
         'category',
         (entity) => entity.category,
         (entity, value) => entity.copyWith(category: value as String),
       ),
-      Field<ZfaFuzzCase, Object?>(
+      ZorphyDescriptorField<ZfaFuzzCase, Object?>(
         'wire',
         (entity) => entity.wire,
         (entity, value) => entity.copyWith(wire: value as Map<String, Object?>),
       ),
-      Field<ZfaFuzzCase, Object?>(
+      ZorphyDescriptorField<ZfaFuzzCase, Object?>(
         'corpusIndex',
         (entity) => entity.corpusIndex,
         (entity, value) => entity.copyWith(corpusIndex: value as int),
@@ -1631,12 +1755,24 @@ final class _ZfaFuzzCaseDescriptor
     return ZfaFuzzCase.fromWire(raw, mode: mode);
   }
 
-  Field<ZfaFuzzCase, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ZfaFuzzCase, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaFuzzCase, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1647,18 +1783,42 @@ final class _ZfaFuzzOutcomeDescriptor
     implements ZorphyValueDescriptor<ZfaFuzzOutcome> {
   const _ZfaFuzzOutcomeDescriptor._();
 
+  static final List<ZorphyDescriptorField<ZfaFuzzOutcome, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ZfaFuzzOutcome, Object?>(
+      'probe',
+      (entity) => entity.probe,
+      (entity, value) => entity.copyWith(probe: value as ZfaFuzzCase),
+    )),
+    (ZorphyDescriptorField<ZfaFuzzOutcome, Object?>(
+      'refused',
+      (entity) => entity.refused,
+      (entity, value) => entity.copyWith(refused: value as bool),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ZfaFuzzOutcome.probePointer,
+    ZfaFuzzOutcome.refusedPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ZfaFuzzOutcome.probePointer,
+    ZfaFuzzOutcome.refusedPointer,
+  ];
+
   String get typeName {
     return 'ZfaFuzzOutcome';
   }
 
-  List<Field<ZfaFuzzOutcome, Object?>> get fields {
+  List<ZorphyDescriptorField<ZfaFuzzOutcome, Object?>> get fields {
     return [
-      Field<ZfaFuzzOutcome, Object?>(
+      ZorphyDescriptorField<ZfaFuzzOutcome, Object?>(
         'probe',
         (entity) => entity.probe,
         (entity, value) => entity.copyWith(probe: value as ZfaFuzzCase),
       ),
-      Field<ZfaFuzzOutcome, Object?>(
+      ZorphyDescriptorField<ZfaFuzzOutcome, Object?>(
         'refused',
         (entity) => entity.refused,
         (entity, value) => entity.copyWith(refused: value as bool),
@@ -1677,12 +1837,26 @@ final class _ZfaFuzzOutcomeDescriptor
     return ZfaFuzzOutcome.fromWire(raw, mode: mode);
   }
 
-  Field<ZfaFuzzOutcome, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ZfaFuzzOutcome, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaFuzzOutcome, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1693,18 +1867,42 @@ final class _ZfaFuzzRejectionDescriptor
     implements ZorphyValueDescriptor<ZfaFuzzRejection> {
   const _ZfaFuzzRejectionDescriptor._();
 
+  static final List<ZorphyDescriptorField<ZfaFuzzRejection, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ZfaFuzzRejection, Object?>(
+      'index',
+      (entity) => entity.index,
+      (entity, value) => entity.copyWith(index: value as int),
+    )),
+    (ZorphyDescriptorField<ZfaFuzzRejection, Object?>(
+      'reason',
+      (entity) => entity.reason,
+      (entity, value) => entity.copyWith(reason: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ZfaFuzzRejection.indexPointer,
+    ZfaFuzzRejection.reasonPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ZfaFuzzRejection.indexPointer,
+    ZfaFuzzRejection.reasonPointer,
+  ];
+
   String get typeName {
     return 'ZfaFuzzRejection';
   }
 
-  List<Field<ZfaFuzzRejection, Object?>> get fields {
+  List<ZorphyDescriptorField<ZfaFuzzRejection, Object?>> get fields {
     return [
-      Field<ZfaFuzzRejection, Object?>(
+      ZorphyDescriptorField<ZfaFuzzRejection, Object?>(
         'index',
         (entity) => entity.index,
         (entity, value) => entity.copyWith(index: value as int),
       ),
-      Field<ZfaFuzzRejection, Object?>(
+      ZorphyDescriptorField<ZfaFuzzRejection, Object?>(
         'reason',
         (entity) => entity.reason,
         (entity, value) => entity.copyWith(reason: value as String),
@@ -1723,12 +1921,26 @@ final class _ZfaFuzzRejectionDescriptor
     return ZfaFuzzRejection.fromWire(raw, mode: mode);
   }
 
-  Field<ZfaFuzzRejection, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ZfaFuzzRejection, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaFuzzRejection, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1739,24 +1951,56 @@ final class _ZfaFuzzReportDescriptor
     implements ZorphyValueDescriptor<ZfaFuzzReport> {
   const _ZfaFuzzReportDescriptor._();
 
+  static final List<ZorphyDescriptorField<ZfaFuzzReport, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ZfaFuzzReport, Object?>(
+      'rows',
+      (entity) => entity.rows,
+      (entity, value) => entity.copyWith(rows: value as List<ZfaFuzzOutcome>),
+    )),
+    (ZorphyDescriptorField<ZfaFuzzReport, Object?>(
+      'rejected',
+      (entity) => entity.rejected,
+      (entity, value) =>
+          entity.copyWith(rejected: value as List<ZfaFuzzRejection>),
+    )),
+    (ZorphyDescriptorField<ZfaFuzzReport, Object?>(
+      'corpusSize',
+      (entity) => entity.corpusSize,
+      (entity, value) => entity.copyWith(corpusSize: value as int),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ZfaFuzzReport.rowsPointer,
+    ZfaFuzzReport.rejectedPointer,
+    ZfaFuzzReport.corpusSizePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ZfaFuzzReport.rowsPointer,
+    ZfaFuzzReport.rejectedPointer,
+    ZfaFuzzReport.corpusSizePointer,
+  ];
+
   String get typeName {
     return 'ZfaFuzzReport';
   }
 
-  List<Field<ZfaFuzzReport, Object?>> get fields {
+  List<ZorphyDescriptorField<ZfaFuzzReport, Object?>> get fields {
     return [
-      Field<ZfaFuzzReport, Object?>(
+      ZorphyDescriptorField<ZfaFuzzReport, Object?>(
         'rows',
         (entity) => entity.rows,
         (entity, value) => entity.copyWith(rows: value as List<ZfaFuzzOutcome>),
       ),
-      Field<ZfaFuzzReport, Object?>(
+      ZorphyDescriptorField<ZfaFuzzReport, Object?>(
         'rejected',
         (entity) => entity.rejected,
         (entity, value) =>
             entity.copyWith(rejected: value as List<ZfaFuzzRejection>),
       ),
-      Field<ZfaFuzzReport, Object?>(
+      ZorphyDescriptorField<ZfaFuzzReport, Object?>(
         'corpusSize',
         (entity) => entity.corpusSize,
         (entity, value) => entity.copyWith(corpusSize: value as int),
@@ -1775,12 +2019,26 @@ final class _ZfaFuzzReportDescriptor
     return ZfaFuzzReport.fromWire(raw, mode: mode);
   }
 
-  Field<ZfaFuzzReport, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ZfaFuzzReport, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaFuzzReport, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

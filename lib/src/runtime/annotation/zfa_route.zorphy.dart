@@ -285,6 +285,24 @@ class ZfaRouteMockData {
   }
 }
 
+class ZfaRouteWireFixtures {
+  ZfaRouteWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaRouteMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('path'));
+    maps.add(Map<String, Object?>.of(base)..['path'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['middleware'] = 'not-a-list');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -432,23 +450,54 @@ abstract final class ZfaRouteFields {
 final class _ZfaRouteDescriptor implements ZorphyValueDescriptor<ZfaRoute> {
   const _ZfaRouteDescriptor._();
 
+  static final List<ZorphyDescriptorField<ZfaRoute, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ZfaRoute, Object?>(
+      'path',
+      (entity) => entity.path,
+      (entity, value) => entity.copyWith(path: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaRoute, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String?),
+    )),
+    (ZorphyDescriptorField<ZfaRoute, Object?>(
+      'middleware',
+      (entity) => entity.middleware,
+      (entity, value) => entity.copyWith(middleware: value as List<Type>),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ZfaRoute.pathPointer,
+    ZfaRoute.namePointer,
+    ZfaRoute.middlewarePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ZfaRoute.pathPointer,
+    ZfaRoute.namePointer,
+    ZfaRoute.middlewarePointer,
+  ];
+
   String get typeName {
     return 'ZfaRoute';
   }
 
-  List<Field<ZfaRoute, Object?>> get fields {
+  List<ZorphyDescriptorField<ZfaRoute, Object?>> get fields {
     return [
-      Field<ZfaRoute, Object?>(
+      ZorphyDescriptorField<ZfaRoute, Object?>(
         'path',
         (entity) => entity.path,
         (entity, value) => entity.copyWith(path: value as String),
       ),
-      Field<ZfaRoute, Object?>(
+      ZorphyDescriptorField<ZfaRoute, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String?),
       ),
-      Field<ZfaRoute, Object?>(
+      ZorphyDescriptorField<ZfaRoute, Object?>(
         'middleware',
         (entity) => entity.middleware,
         (entity, value) => entity.copyWith(middleware: value as List<Type>),
@@ -467,12 +516,24 @@ final class _ZfaRouteDescriptor implements ZorphyValueDescriptor<ZfaRoute> {
     return ZfaRoute.fromWire(raw, mode: mode);
   }
 
-  Field<ZfaRoute, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ZfaRoute, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaRoute, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

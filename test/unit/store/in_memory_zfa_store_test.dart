@@ -1255,10 +1255,11 @@ final class _UnkeyableProductDescriptor
   get migrateWire => _inner.migrateWire;
 
   @override
-  Field<Product, Object?> get principalKeyField => _inner.principalKeyField;
+  ZorphyDescriptorField<Product, Object?> get principalKeyField =>
+      _inner.principalKeyField;
 
   @override
-  List<Field<Product, Object?>> get fields => _inner.fields;
+  List<ZorphyDescriptorField<Product, Object?>> get fields => _inner.fields;
 
   @override
   ZorphyPatch<Product> diff(Product previous, Product next) =>
@@ -1282,7 +1283,7 @@ final class _UnkeyableProductDescriptor
       throw StateError('principal key is not resolvable');
 
   @override
-  Field<Product, Object?>? fieldByPath(String jsonPointer) =>
+  ZorphyDescriptorField<Product, Object?>? fieldByPath(String jsonPointer) =>
       _inner.fieldByPath(jsonPointer);
 
   @override
@@ -1324,10 +1325,11 @@ final class _ValidateKeyFailingProductDescriptor
   get migrateWire => _inner.migrateWire;
 
   @override
-  Field<Product, Object?> get principalKeyField => _inner.principalKeyField;
+  ZorphyDescriptorField<Product, Object?> get principalKeyField =>
+      _inner.principalKeyField;
 
   @override
-  List<Field<Product, Object?>> get fields => _inner.fields;
+  List<ZorphyDescriptorField<Product, Object?>> get fields => _inner.fields;
 
   @override
   ZorphyPatch<Product> diff(Product previous, Product next) =>
@@ -1350,7 +1352,7 @@ final class _ValidateKeyFailingProductDescriptor
   Object principalKeyOf(Product entity) => _inner.principalKeyOf(entity);
 
   @override
-  Field<Product, Object?>? fieldByPath(String jsonPointer) =>
+  ZorphyDescriptorField<Product, Object?>? fieldByPath(String jsonPointer) =>
       _inner.fieldByPath(jsonPointer);
 
   @override

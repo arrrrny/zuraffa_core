@@ -27,15 +27,15 @@ BoundaryOk<Object?> _boundaryOkProbe() =>
 BoundaryErr<Object?> _boundaryErrProbe() =>
     throw StateError('compile-time probe');
 
-// Compile-time + runtime probe for #881: `Field` must be reachable through the
-// umbrella barrel unqualified — zorphy-emitted shapes reference it that way
-// (issue #881: "emitted zorphy shapes reference unqualified `Field`", while
-// the dev.73 barrel hid it). The #2618 hide removed it; #881 restores the
-// export. Zuraffa_codegen consumers keep working because they `hide Field` and
-// build with code_builder.Field (verified: zuraffa_codegen 8.0.0-dev.70
-// analyzes clean against the fixed barrel). If the barrel does not export
-// `Field`, this file does not compile — that is the #881 regression.
-Field<Object?, Object?> _fieldProbe() => const Field<Object?, Object?>('probe');
+// Compile-time + runtime probe for #881/#1746: `ZorphyDescriptorField` must be
+// reachable through the umbrella barrel unqualified — zorphy 5.0.0's emitted
+// shapes reference it that way. Before 5.0.0 (#1746/#1747) the annotation class
+// was the bare `Field`, which collided with `code_builder.Field` (#2618) and
+// was hidden in places; the 5.0.0 rename removed the collision for good, and
+// io.dart drops its `hide Field` as well. If the barrel does not export
+// `ZorphyDescriptorField`, this file does not compile.
+ZorphyDescriptorField<Object?, Object?> _fieldProbe() =>
+    const ZorphyDescriptorField<Object?, Object?>('probe');
 
 void main() {
   group('umbrella barrel re-exports the zorphy facade bridge types (#564)', () {
@@ -53,10 +53,10 @@ void main() {
     );
   });
 
-  group('umbrella barrel exports zorphy_annotation.Field for zorphy emitters (#881)', () {
-    test('Field is constructible through the umbrella barrel unqualified', () {
+  group('umbrella barrel exports zorphy_annotation.ZorphyDescriptorField for zorphy emitters (#881/#1746)', () {
+    test('ZorphyDescriptorField is constructible through the umbrella barrel unqualified', () {
       final f = _fieldProbe();
-      expect(f, isA<Field<Object?, Object?>>());
+      expect(f, isA<ZorphyDescriptorField<Object?, Object?>>());
       expect(f.name, 'probe');
     });
   });

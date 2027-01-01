@@ -100,17 +100,19 @@ final class KeyedDescriptor
 
   static const KeyedDescriptor instance = KeyedDescriptor();
 
-  static final Field<Keyed, Object?> _key = Field<Keyed, Object?>(
-    'key',
-    (entity) => entity.key,
-    (entity, value) => entity.copyWith(key: value),
-  );
+  static final ZorphyDescriptorField<Keyed, Object?> _key =
+      ZorphyDescriptorField<Keyed, Object?>(
+        'key',
+        (entity) => entity.key,
+        (entity, value) => entity.copyWith(key: value),
+      );
 
-  static final Field<Keyed, Object?> _label = Field<Keyed, Object?>(
-    'label',
-    (entity) => entity.label,
-    (entity, value) => entity.copyWith(label: value as String),
-  );
+  static final ZorphyDescriptorField<Keyed, Object?> _label =
+      ZorphyDescriptorField<Keyed, Object?>(
+        'label',
+        (entity) => entity.label,
+        (entity, value) => entity.copyWith(label: value as String),
+      );
 
   @override
   String get typeName => 'Keyed';
@@ -123,13 +125,11 @@ final class KeyedDescriptor
   get migrateWire => null;
 
   @override
-  Field<Keyed, Object?> get principalKeyField => _key;
+  ZorphyDescriptorField<Keyed, Object?> get principalKeyField => _key;
 
   @override
-  List<Field<Keyed, Object?>> get fields => <Field<Keyed, Object?>>[
-    _key,
-    _label,
-  ];
+  List<ZorphyDescriptorField<Keyed, Object?>> get fields =>
+      <ZorphyDescriptorField<Keyed, Object?>>[_key, _label];
 
   @override
   ZorphyPatch<Keyed> diff(Keyed previous, Keyed next) =>
@@ -165,7 +165,7 @@ final class KeyedDescriptor
   Object principalKeyOf(Keyed entity) => entity.key;
 
   @override
-  Field<Keyed, Object?>? fieldByPath(String jsonPointer) {
+  ZorphyDescriptorField<Keyed, Object?>? fieldByPath(String jsonPointer) {
     final name = jsonPointer.replaceFirst('/', '');
     for (final field in fields) {
       if (field.name == name) return field;
@@ -315,8 +315,8 @@ final class SellerProductDescriptor
 
   static const SellerProductDescriptor instance = SellerProductDescriptor();
 
-  static final Field<SellerProduct, Object?> _sellerId =
-      Field<SellerProduct, Object?>(
+  static final ZorphyDescriptorField<SellerProduct, Object?> _sellerId =
+      ZorphyDescriptorField<SellerProduct, Object?>(
         'sellerId',
         (entity) => entity.key['sellerId'],
         (entity, value) => entity.copyWith(
@@ -324,8 +324,8 @@ final class SellerProductDescriptor
         ),
       );
 
-  static final Field<SellerProduct, Object?> _sku =
-      Field<SellerProduct, Object?>(
+  static final ZorphyDescriptorField<SellerProduct, Object?> _sku =
+      ZorphyDescriptorField<SellerProduct, Object?>(
         'sku',
         (entity) => entity.key['sku'],
         (entity, value) => entity.copyWith(
@@ -333,8 +333,8 @@ final class SellerProductDescriptor
         ),
       );
 
-  static final Field<SellerProduct, Object?> _title =
-      Field<SellerProduct, Object?>(
+  static final ZorphyDescriptorField<SellerProduct, Object?> _title =
+      ZorphyDescriptorField<SellerProduct, Object?>(
         'title',
         (entity) => entity.title,
         (entity, value) => entity.copyWith(title: value as String),
@@ -351,16 +351,16 @@ final class SellerProductDescriptor
   get migrateWire => null;
 
   @override
-  List<Field<SellerProduct, Object?>> get principalKeyFields =>
-      <Field<SellerProduct, Object?>>[_sellerId, _sku];
+  List<ZorphyDescriptorField<SellerProduct, Object?>> get principalKeyFields =>
+      <ZorphyDescriptorField<SellerProduct, Object?>>[_sellerId, _sku];
 
   @override
   List<ZorphyIndex<SellerProduct>> get indexes =>
       const <ZorphyIndex<SellerProduct>>[];
 
   @override
-  List<Field<SellerProduct, Object?>> get fields =>
-      <Field<SellerProduct, Object?>>[_sellerId, _sku, _title];
+  List<ZorphyDescriptorField<SellerProduct, Object?>> get fields =>
+      <ZorphyDescriptorField<SellerProduct, Object?>>[_sellerId, _sku, _title];
 
   @override
   ZorphyPatch<SellerProduct> diff(SellerProduct previous, SellerProduct next) =>
@@ -460,7 +460,9 @@ final class SellerProductDescriptor
   }
 
   @override
-  Field<SellerProduct, Object?>? fieldByPath(String jsonPointer) {
+  ZorphyDescriptorField<SellerProduct, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
     final name = jsonPointer.replaceFirst('/', '');
     for (final field in fields) {
       if (field.name == name) return field;
@@ -575,25 +577,26 @@ final class RecordKeyedDescriptor
 
   static const RecordKeyedDescriptor instance = RecordKeyedDescriptor();
 
-  static final Field<RecordKeyed, Object?> _sellerId =
-      Field<RecordKeyed, Object?>(
+  static final ZorphyDescriptorField<RecordKeyed, Object?> _sellerId =
+      ZorphyDescriptorField<RecordKeyed, Object?>(
         'sellerId',
         (entity) => entity.sellerId,
         (entity, value) => entity.copyWith(sellerId: value as String),
       );
 
-  static final Field<RecordKeyed, Object?> _sku = Field<RecordKeyed, Object?>(
-    'sku',
-    (entity) => entity.sku,
-    (entity, value) => entity.copyWith(sku: value as String),
-  );
+  static final ZorphyDescriptorField<RecordKeyed, Object?> _sku =
+      ZorphyDescriptorField<RecordKeyed, Object?>(
+        'sku',
+        (entity) => entity.sku,
+        (entity, value) => entity.copyWith(sku: value as String),
+      );
 
   @override
   String get typeName => 'RecordKeyed';
 
   @override
-  List<Field<RecordKeyed, Object?>> get principalKeyFields =>
-      <Field<RecordKeyed, Object?>>[_sellerId, _sku];
+  List<ZorphyDescriptorField<RecordKeyed, Object?>> get principalKeyFields =>
+      <ZorphyDescriptorField<RecordKeyed, Object?>>[_sellerId, _sku];
 
   @override
   ZorphyBoundaryResult<Object?> decodeKey(Map<String, Object?> key) {
@@ -664,31 +667,33 @@ final class TripleKeyedDescriptor
 
   static const TripleKeyedDescriptor instance = TripleKeyedDescriptor();
 
-  static final Field<TripleKeyed, Object?> _sellerId =
-      Field<TripleKeyed, Object?>(
+  static final ZorphyDescriptorField<TripleKeyed, Object?> _sellerId =
+      ZorphyDescriptorField<TripleKeyed, Object?>(
         'sellerId',
         (entity) => entity.sellerId,
         (entity, value) => entity.copyWith(sellerId: value as String),
       );
 
-  static final Field<TripleKeyed, Object?> _sku = Field<TripleKeyed, Object?>(
-    'sku',
-    (entity) => entity.sku,
-    (entity, value) => entity.copyWith(sku: value as String),
-  );
+  static final ZorphyDescriptorField<TripleKeyed, Object?> _sku =
+      ZorphyDescriptorField<TripleKeyed, Object?>(
+        'sku',
+        (entity) => entity.sku,
+        (entity, value) => entity.copyWith(sku: value as String),
+      );
 
-  static final Field<TripleKeyed, Object?> _zone = Field<TripleKeyed, Object?>(
-    'zone',
-    (entity) => entity.zone,
-    (entity, value) => entity.copyWith(zone: value as String),
-  );
+  static final ZorphyDescriptorField<TripleKeyed, Object?> _zone =
+      ZorphyDescriptorField<TripleKeyed, Object?>(
+        'zone',
+        (entity) => entity.zone,
+        (entity, value) => entity.copyWith(zone: value as String),
+      );
 
   @override
   String get typeName => 'TripleKeyed';
 
   @override
-  List<Field<TripleKeyed, Object?>> get principalKeyFields =>
-      <Field<TripleKeyed, Object?>>[_sellerId, _sku, _zone];
+  List<ZorphyDescriptorField<TripleKeyed, Object?>> get principalKeyFields =>
+      <ZorphyDescriptorField<TripleKeyed, Object?>>[_sellerId, _sku, _zone];
 
   @override
   ZorphyBoundaryResult<Object?> decodeKey(Map<String, Object?> key) {

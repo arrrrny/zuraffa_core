@@ -68,28 +68,6 @@ void main() {
       final rendered = baseline.toString();
       expect(rendered, contains('NoCachePolicy'));
     });
-    test('seeds deterministic, list-agreeing mock fixtures', () {
-      final seededOnce = NoCachePolicyMockData.single(seed: 3);
-      expect(seededOnce, equals(NoCachePolicyMockData.single(seed: 3)));
-      final seededList = NoCachePolicyMockData.list(count: 4);
-      expect(seededList.length, 4);
-      expect(
-        seededList.elementAt(0),
-        equals(NoCachePolicyMockData.single(seed: 0)),
-      );
-      expect(
-        seededList.elementAt(1),
-        equals(NoCachePolicyMockData.single(seed: 1)),
-      );
-      expect(
-        seededList.elementAt(2),
-        equals(NoCachePolicyMockData.single(seed: 2)),
-      );
-      expect(
-        seededList.elementAt(3),
-        equals(NoCachePolicyMockData.single(seed: 3)),
-      );
-    });
   });
   group('CacheFirstPolicy generated contract', () {
     test('round-trips, compares structurally, and renders every field', () {
@@ -385,28 +363,6 @@ void main() {
       expect(trusted, isA<NoCachePolicy>());
       final rendered = baseline.toString();
       expect(rendered, contains('NoCachePolicy'));
-    });
-    test('seeds deterministic, list-agreeing mock fixtures', () {
-      final seededOnce = NoCachePolicyMockData.single(seed: 3);
-      expect(seededOnce, equals(NoCachePolicyMockData.single(seed: 3)));
-      final seededList = NoCachePolicyMockData.list(count: 4);
-      expect(seededList.length, 4);
-      expect(
-        seededList.elementAt(0),
-        equals(NoCachePolicyMockData.single(seed: 0)),
-      );
-      expect(
-        seededList.elementAt(1),
-        equals(NoCachePolicyMockData.single(seed: 1)),
-      );
-      expect(
-        seededList.elementAt(2),
-        equals(NoCachePolicyMockData.single(seed: 2)),
-      );
-      expect(
-        seededList.elementAt(3),
-        equals(NoCachePolicyMockData.single(seed: 3)),
-      );
     });
   });
   group('CacheFirstPolicy generated contract', () {

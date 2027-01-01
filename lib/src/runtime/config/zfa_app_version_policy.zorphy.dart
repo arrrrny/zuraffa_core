@@ -572,6 +572,35 @@ class ZfaAppVersionPolicyMockData {
   }
 }
 
+class ZfaAppVersionPolicyWireFixtures {
+  ZfaAppVersionPolicyWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaAppVersionPolicyMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..['minimumSupportedVersion'] = 12345,
+    );
+    maps.add(Map<String, Object?>.of(base)..['latestVersion'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['storeUrl'] = 12345);
+    maps.add(
+      Map<String, Object?>.of(base)..['storeUrlsByCountry'] = 'not-a-map',
+    );
+    maps.add(Map<String, Object?>.of(base)..['maintenance'] = 'not-a-bool');
+    maps.add(
+      Map<String, Object?>.of(base)..['maintenanceCountries'] = 'not-a-list',
+    );
+    maps.add(Map<String, Object?>.of(base)..['softUpgradeMessageKey'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['forceUpgradeMessageKey'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['maintenanceMessageKey'] = 12345);
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -953,58 +982,137 @@ final class _ZfaAppVersionPolicyDescriptor
     implements ZorphyValueDescriptor<ZfaAppVersionPolicy> {
   const _ZfaAppVersionPolicyDescriptor._();
 
+  static final List<ZorphyDescriptorField<ZfaAppVersionPolicy, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ZfaAppVersionPolicy, Object?>(
+      'minimumSupportedVersion',
+      (entity) => entity.minimumSupportedVersion,
+      (entity, value) =>
+          entity.copyWith(minimumSupportedVersion: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaAppVersionPolicy, Object?>(
+      'latestVersion',
+      (entity) => entity.latestVersion,
+      (entity, value) => entity.copyWith(latestVersion: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaAppVersionPolicy, Object?>(
+      'storeUrl',
+      (entity) => entity.storeUrl,
+      (entity, value) => entity.copyWith(storeUrl: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaAppVersionPolicy, Object?>(
+      'storeUrlsByCountry',
+      (entity) => entity.storeUrlsByCountry,
+      (entity, value) =>
+          entity.copyWith(storeUrlsByCountry: value as Map<String, String>),
+    )),
+    (ZorphyDescriptorField<ZfaAppVersionPolicy, Object?>(
+      'maintenance',
+      (entity) => entity.maintenance,
+      (entity, value) => entity.copyWith(maintenance: value as bool),
+    )),
+    (ZorphyDescriptorField<ZfaAppVersionPolicy, Object?>(
+      'maintenanceCountries',
+      (entity) => entity.maintenanceCountries,
+      (entity, value) =>
+          entity.copyWith(maintenanceCountries: value as List<String>),
+    )),
+    (ZorphyDescriptorField<ZfaAppVersionPolicy, Object?>(
+      'softUpgradeMessageKey',
+      (entity) => entity.softUpgradeMessageKey,
+      (entity, value) =>
+          entity.copyWith(softUpgradeMessageKey: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaAppVersionPolicy, Object?>(
+      'forceUpgradeMessageKey',
+      (entity) => entity.forceUpgradeMessageKey,
+      (entity, value) =>
+          entity.copyWith(forceUpgradeMessageKey: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaAppVersionPolicy, Object?>(
+      'maintenanceMessageKey',
+      (entity) => entity.maintenanceMessageKey,
+      (entity, value) =>
+          entity.copyWith(maintenanceMessageKey: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ZfaAppVersionPolicy.minimumSupportedVersionPointer,
+    ZfaAppVersionPolicy.latestVersionPointer,
+    ZfaAppVersionPolicy.storeUrlPointer,
+    ZfaAppVersionPolicy.storeUrlsByCountryPointer,
+    ZfaAppVersionPolicy.maintenancePointer,
+    ZfaAppVersionPolicy.maintenanceCountriesPointer,
+    ZfaAppVersionPolicy.softUpgradeMessageKeyPointer,
+    ZfaAppVersionPolicy.forceUpgradeMessageKeyPointer,
+    ZfaAppVersionPolicy.maintenanceMessageKeyPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ZfaAppVersionPolicy.minimumSupportedVersionPointer,
+    ZfaAppVersionPolicy.latestVersionPointer,
+    ZfaAppVersionPolicy.storeUrlPointer,
+    ZfaAppVersionPolicy.storeUrlsByCountryPointer,
+    ZfaAppVersionPolicy.maintenancePointer,
+    ZfaAppVersionPolicy.maintenanceCountriesPointer,
+    ZfaAppVersionPolicy.softUpgradeMessageKeyPointer,
+    ZfaAppVersionPolicy.forceUpgradeMessageKeyPointer,
+    ZfaAppVersionPolicy.maintenanceMessageKeyPointer,
+  ];
+
   String get typeName {
     return 'ZfaAppVersionPolicy';
   }
 
-  List<Field<ZfaAppVersionPolicy, Object?>> get fields {
+  List<ZorphyDescriptorField<ZfaAppVersionPolicy, Object?>> get fields {
     return [
-      Field<ZfaAppVersionPolicy, Object?>(
+      ZorphyDescriptorField<ZfaAppVersionPolicy, Object?>(
         'minimumSupportedVersion',
         (entity) => entity.minimumSupportedVersion,
         (entity, value) =>
             entity.copyWith(minimumSupportedVersion: value as String),
       ),
-      Field<ZfaAppVersionPolicy, Object?>(
+      ZorphyDescriptorField<ZfaAppVersionPolicy, Object?>(
         'latestVersion',
         (entity) => entity.latestVersion,
         (entity, value) => entity.copyWith(latestVersion: value as String),
       ),
-      Field<ZfaAppVersionPolicy, Object?>(
+      ZorphyDescriptorField<ZfaAppVersionPolicy, Object?>(
         'storeUrl',
         (entity) => entity.storeUrl,
         (entity, value) => entity.copyWith(storeUrl: value as String),
       ),
-      Field<ZfaAppVersionPolicy, Object?>(
+      ZorphyDescriptorField<ZfaAppVersionPolicy, Object?>(
         'storeUrlsByCountry',
         (entity) => entity.storeUrlsByCountry,
         (entity, value) =>
             entity.copyWith(storeUrlsByCountry: value as Map<String, String>),
       ),
-      Field<ZfaAppVersionPolicy, Object?>(
+      ZorphyDescriptorField<ZfaAppVersionPolicy, Object?>(
         'maintenance',
         (entity) => entity.maintenance,
         (entity, value) => entity.copyWith(maintenance: value as bool),
       ),
-      Field<ZfaAppVersionPolicy, Object?>(
+      ZorphyDescriptorField<ZfaAppVersionPolicy, Object?>(
         'maintenanceCountries',
         (entity) => entity.maintenanceCountries,
         (entity, value) =>
             entity.copyWith(maintenanceCountries: value as List<String>),
       ),
-      Field<ZfaAppVersionPolicy, Object?>(
+      ZorphyDescriptorField<ZfaAppVersionPolicy, Object?>(
         'softUpgradeMessageKey',
         (entity) => entity.softUpgradeMessageKey,
         (entity, value) =>
             entity.copyWith(softUpgradeMessageKey: value as String),
       ),
-      Field<ZfaAppVersionPolicy, Object?>(
+      ZorphyDescriptorField<ZfaAppVersionPolicy, Object?>(
         'forceUpgradeMessageKey',
         (entity) => entity.forceUpgradeMessageKey,
         (entity, value) =>
             entity.copyWith(forceUpgradeMessageKey: value as String),
       ),
-      Field<ZfaAppVersionPolicy, Object?>(
+      ZorphyDescriptorField<ZfaAppVersionPolicy, Object?>(
         'maintenanceMessageKey',
         (entity) => entity.maintenanceMessageKey,
         (entity, value) =>
@@ -1024,12 +1132,25 @@ final class _ZfaAppVersionPolicyDescriptor
     return ZfaAppVersionPolicy.fromWire(raw, mode: mode);
   }
 
-  Field<ZfaAppVersionPolicy, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ZfaAppVersionPolicy, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaAppVersionPolicy, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

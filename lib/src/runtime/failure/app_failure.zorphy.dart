@@ -222,6 +222,9 @@ sealed class AppFailure implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
     return UnexpectedFailure.fromTrusted(message: message, isRetryable: false);
   }
 
+  static const ZorphyValueDescriptor<AppFailure> descriptor =
+      _AppFailureDescriptor._();
+
   static const String messagePointer = '/message';
 
   static const String traceIdPointer = '/traceId';
@@ -828,6 +831,9 @@ final class NetworkFailure extends AppFailure
 
   static const NetworkFailureLenses lenses = NetworkFailureLenses();
 
+  static const ZorphyValueDescriptor<NetworkFailure> descriptor =
+      _NetworkFailureDescriptor._();
+
   static const String messagePointer = '/message';
 
   static const String traceIdPointer = '/traceId';
@@ -1070,7 +1076,7 @@ final class NetworkFailure extends AppFailure
     }
     final _reason = this.reason;
     if (_reason != null) {
-      map['reason'] = _reason.name;
+      map['reason'] = EnumName(_reason).name;
     }
     final _vendorCode = this.vendorCode;
     if (_vendorCode != null) {
@@ -1258,6 +1264,9 @@ final class RateLimitFailure extends AppFailure
   final String? scope;
 
   static const RateLimitFailureLenses lenses = RateLimitFailureLenses();
+
+  static const ZorphyValueDescriptor<RateLimitFailure> descriptor =
+      _RateLimitFailureDescriptor._();
 
   static const String messagePointer = '/message';
 
@@ -1587,6 +1596,9 @@ final class TimeoutFailure extends AppFailure
 
   static const TimeoutFailureLenses lenses = TimeoutFailureLenses();
 
+  static const ZorphyValueDescriptor<TimeoutFailure> descriptor =
+      _TimeoutFailureDescriptor._();
+
   static const String messagePointer = '/message';
 
   static const String traceIdPointer = '/traceId';
@@ -1866,6 +1878,9 @@ final class BoundaryViolationFailure extends AppFailure
 
   static const BoundaryViolationFailureLenses lenses =
       BoundaryViolationFailureLenses();
+
+  static const ZorphyValueDescriptor<BoundaryViolationFailure> descriptor =
+      _BoundaryViolationFailureDescriptor._();
 
   static const String messagePointer = '/message';
 
@@ -2191,6 +2206,9 @@ final class CancelledFailure extends AppFailure
 
   static const CancelledFailureLenses lenses = CancelledFailureLenses();
 
+  static const ZorphyValueDescriptor<CancelledFailure> descriptor =
+      _CancelledFailureDescriptor._();
+
   static const String messagePointer = '/message';
 
   static const String traceIdPointer = '/traceId';
@@ -2474,6 +2492,9 @@ final class CompositeAbortFailure extends AppFailure
 
   static const CompositeAbortFailureLenses lenses =
       CompositeAbortFailureLenses();
+
+  static const ZorphyValueDescriptor<CompositeAbortFailure> descriptor =
+      _CompositeAbortFailureDescriptor._();
 
   static const String messagePointer = '/message';
 
@@ -2836,6 +2857,9 @@ final class ConflictFailure extends AppFailure
 
   static const ConflictFailureLenses lenses = ConflictFailureLenses();
 
+  static const ZorphyValueDescriptor<ConflictFailure> descriptor =
+      _ConflictFailureDescriptor._();
+
   static const String messagePointer = '/message';
 
   static const String traceIdPointer = '/traceId';
@@ -3111,6 +3135,9 @@ final class NotFoundFailure extends AppFailure
 
   static const NotFoundFailureLenses lenses = NotFoundFailureLenses();
 
+  static const ZorphyValueDescriptor<NotFoundFailure> descriptor =
+      _NotFoundFailureDescriptor._();
+
   static const String messagePointer = '/message';
 
   static const String traceIdPointer = '/traceId';
@@ -3385,6 +3412,9 @@ final class PolicyDeniedFailure extends AppFailure
   final String? code;
 
   static const PolicyDeniedFailureLenses lenses = PolicyDeniedFailureLenses();
+
+  static const ZorphyValueDescriptor<PolicyDeniedFailure> descriptor =
+      _PolicyDeniedFailureDescriptor._();
 
   static const String messagePointer = '/message';
 
@@ -3671,6 +3701,9 @@ final class UnauthenticatedFailure extends AppFailure
 
   static const UnauthenticatedFailureLenses lenses =
       UnauthenticatedFailureLenses();
+
+  static const ZorphyValueDescriptor<UnauthenticatedFailure> descriptor =
+      _UnauthenticatedFailureDescriptor._();
 
   static const String messagePointer = '/message';
 
@@ -4014,6 +4047,9 @@ final class StorageFailure extends AppFailure
 
   static const StorageFailureLenses lenses = StorageFailureLenses();
 
+  static const ZorphyValueDescriptor<StorageFailure> descriptor =
+      _StorageFailureDescriptor._();
+
   static const String messagePointer = '/message';
 
   static const String traceIdPointer = '/traceId';
@@ -4288,6 +4324,9 @@ final class UnexpectedFailure extends AppFailure
   final String? code;
 
   static const UnexpectedFailureLenses lenses = UnexpectedFailureLenses();
+
+  static const ZorphyValueDescriptor<UnexpectedFailure> descriptor =
+      _UnexpectedFailureDescriptor._();
 
   static const String messagePointer = '/message';
 
@@ -4564,6 +4603,9 @@ final class SyncCursorRejectedFailure extends AppFailure
 
   static const SyncCursorRejectedFailureLenses lenses =
       SyncCursorRejectedFailureLenses();
+
+  static const ZorphyValueDescriptor<SyncCursorRejectedFailure> descriptor =
+      _SyncCursorRejectedFailureDescriptor._();
 
   static const String messagePointer = '/message';
 
@@ -5217,6 +5259,124 @@ class AppFailureMockData {
   }
 }
 
+class AppFailureWireFixtures {
+  AppFailureWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return AppFailureMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..remove('kind'),
+    ); // missing discriminator
+    maps.add(
+      Map<String, Object?>.of(base)..['kind'] = '__unknown_discriminator__',
+    ); // unknown discriminator
+    maps.add(Map<String, Object?>.of(base)..remove('message'));
+    maps.add(Map<String, Object?>.of(base)..['message'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['traceId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['isRetryable'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['statusCode'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..['vendorCode'] = 12345);
+    final base1 = validMap(seed: 1);
+    maps.add(Map<String, Object?>.of(base1)..remove('message'));
+    maps.add(Map<String, Object?>.of(base1)..['message'] = 12345);
+    maps.add(Map<String, Object?>.of(base1)..['traceId'] = 12345);
+    maps.add(Map<String, Object?>.of(base1)..['isRetryable'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base1)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base1)..['scope'] = 12345);
+    final base2 = validMap(seed: 2);
+    maps.add(Map<String, Object?>.of(base2)..remove('message'));
+    maps.add(Map<String, Object?>.of(base2)..['message'] = 12345);
+    maps.add(Map<String, Object?>.of(base2)..['traceId'] = 12345);
+    maps.add(Map<String, Object?>.of(base2)..['isRetryable'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base2)..['code'] = 12345);
+    final base3 = validMap(seed: 3);
+    maps.add(Map<String, Object?>.of(base3)..remove('message'));
+    maps.add(Map<String, Object?>.of(base3)..['message'] = 12345);
+    maps.add(Map<String, Object?>.of(base3)..remove('violations'));
+    maps.add(Map<String, Object?>.of(base3)..['violations'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base3)..['traceId'] = 12345);
+    maps.add(Map<String, Object?>.of(base3)..['isRetryable'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base3)..['code'] = 12345);
+    final base4 = validMap(seed: 4);
+    maps.add(Map<String, Object?>.of(base4)..remove('message'));
+    maps.add(Map<String, Object?>.of(base4)..['message'] = 12345);
+    maps.add(Map<String, Object?>.of(base4)..['traceId'] = 12345);
+    maps.add(Map<String, Object?>.of(base4)..['isRetryable'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base4)..['code'] = 12345);
+    final base5 = validMap(seed: 5);
+    maps.add(Map<String, Object?>.of(base5)..remove('message'));
+    maps.add(Map<String, Object?>.of(base5)..['message'] = 12345);
+    maps.add(Map<String, Object?>.of(base5)..['traceId'] = 12345);
+    maps.add(Map<String, Object?>.of(base5)..['isRetryable'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base5)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base5)..remove('failures'));
+    maps.add(Map<String, Object?>.of(base5)..['failures'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base5)..remove('attemptedCompensations'));
+    maps.add(
+      Map<String, Object?>.of(base5)..['attemptedCompensations'] = 'not-an-int',
+    );
+    final base6 = validMap(seed: 6);
+    maps.add(Map<String, Object?>.of(base6)..remove('message'));
+    maps.add(Map<String, Object?>.of(base6)..['message'] = 12345);
+    maps.add(Map<String, Object?>.of(base6)..['traceId'] = 12345);
+    maps.add(Map<String, Object?>.of(base6)..['isRetryable'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base6)..['code'] = 12345);
+    final base7 = validMap(seed: 7);
+    maps.add(Map<String, Object?>.of(base7)..remove('message'));
+    maps.add(Map<String, Object?>.of(base7)..['message'] = 12345);
+    maps.add(Map<String, Object?>.of(base7)..['traceId'] = 12345);
+    maps.add(Map<String, Object?>.of(base7)..['isRetryable'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base7)..['code'] = 12345);
+    final base8 = validMap(seed: 8);
+    maps.add(Map<String, Object?>.of(base8)..remove('message'));
+    maps.add(Map<String, Object?>.of(base8)..['message'] = 12345);
+    maps.add(Map<String, Object?>.of(base8)..['traceId'] = 12345);
+    maps.add(Map<String, Object?>.of(base8)..['isRetryable'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base8)..['code'] = 12345);
+    final base9 = validMap(seed: 9);
+    maps.add(Map<String, Object?>.of(base9)..remove('message'));
+    maps.add(Map<String, Object?>.of(base9)..['message'] = 12345);
+    maps.add(Map<String, Object?>.of(base9)..['traceId'] = 12345);
+    maps.add(Map<String, Object?>.of(base9)..['isRetryable'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base9)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base9)..['provider'] = 12345);
+    maps.add(Map<String, Object?>.of(base9)..['renewalHint'] = 12345);
+    final base10 = validMap(seed: 10);
+    maps.add(Map<String, Object?>.of(base10)..remove('message'));
+    maps.add(Map<String, Object?>.of(base10)..['message'] = 12345);
+    maps.add(Map<String, Object?>.of(base10)..['traceId'] = 12345);
+    maps.add(Map<String, Object?>.of(base10)..['isRetryable'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base10)..['code'] = 12345);
+    final base11 = validMap(seed: 11);
+    maps.add(Map<String, Object?>.of(base11)..remove('message'));
+    maps.add(Map<String, Object?>.of(base11)..['message'] = 12345);
+    maps.add(Map<String, Object?>.of(base11)..['traceId'] = 12345);
+    maps.add(Map<String, Object?>.of(base11)..['isRetryable'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base11)..['code'] = 12345);
+    final base12 = validMap(seed: 12);
+    maps.add(Map<String, Object?>.of(base12)..remove('message'));
+    maps.add(Map<String, Object?>.of(base12)..['message'] = 12345);
+    maps.add(Map<String, Object?>.of(base12)..['traceId'] = 12345);
+    maps.add(Map<String, Object?>.of(base12)..['isRetryable'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base12)..['code'] = 12345);
+    final base13 = validMap(seed: 13);
+    maps.add(Map<String, Object?>.of(base13)..remove('message'));
+    maps.add(Map<String, Object?>.of(base13)..['message'] = 12345);
+    maps.add(Map<String, Object?>.of(base13)..['traceId'] = 12345);
+    maps.add(Map<String, Object?>.of(base13)..['isRetryable'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base13)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base13)..['requestId'] = 12345);
+    maps.add(Map<String, Object?>.of(base13)..['partialOutput'] = 'not-a-map');
+    return maps;
+  }
+}
+
 class NetworkFailureMockData {
   NetworkFailureMockData._();
 
@@ -5245,6 +5405,27 @@ class NetworkFailureMockData {
 
   static List<NetworkFailure> list({int count = 10}) {
     return List<NetworkFailure>.generate(count, (index) => single(seed: index));
+  }
+}
+
+class NetworkFailureWireFixtures {
+  NetworkFailureWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return NetworkFailureMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('message'));
+    maps.add(Map<String, Object?>.of(base)..['message'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['traceId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['isRetryable'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['statusCode'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..['vendorCode'] = 12345);
+    return maps;
   }
 }
 
@@ -5278,6 +5459,26 @@ class RateLimitFailureMockData {
   }
 }
 
+class RateLimitFailureWireFixtures {
+  RateLimitFailureWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RateLimitFailureMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('message'));
+    maps.add(Map<String, Object?>.of(base)..['message'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['traceId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['isRetryable'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['scope'] = 12345);
+    return maps;
+  }
+}
+
 class TimeoutFailureMockData {
   TimeoutFailureMockData._();
 
@@ -5300,6 +5501,25 @@ class TimeoutFailureMockData {
 
   static List<TimeoutFailure> list({int count = 10}) {
     return List<TimeoutFailure>.generate(count, (index) => single(seed: index));
+  }
+}
+
+class TimeoutFailureWireFixtures {
+  TimeoutFailureWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return TimeoutFailureMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('message'));
+    maps.add(Map<String, Object?>.of(base)..['message'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['traceId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['isRetryable'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    return maps;
   }
 }
 
@@ -5332,6 +5552,27 @@ class BoundaryViolationFailureMockData {
   }
 }
 
+class BoundaryViolationFailureWireFixtures {
+  BoundaryViolationFailureWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return BoundaryViolationFailureMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('message'));
+    maps.add(Map<String, Object?>.of(base)..['message'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('violations'));
+    maps.add(Map<String, Object?>.of(base)..['violations'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..['traceId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['isRetryable'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    return maps;
+  }
+}
+
 class CancelledFailureMockData {
   CancelledFailureMockData._();
 
@@ -5357,6 +5598,25 @@ class CancelledFailureMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class CancelledFailureWireFixtures {
+  CancelledFailureWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return CancelledFailureMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('message'));
+    maps.add(Map<String, Object?>.of(base)..['message'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['traceId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['isRetryable'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    return maps;
   }
 }
 
@@ -5395,6 +5655,31 @@ class CompositeAbortFailureMockData {
   }
 }
 
+class CompositeAbortFailureWireFixtures {
+  CompositeAbortFailureWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return CompositeAbortFailureMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('message'));
+    maps.add(Map<String, Object?>.of(base)..['message'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['traceId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['isRetryable'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('failures'));
+    maps.add(Map<String, Object?>.of(base)..['failures'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('attemptedCompensations'));
+    maps.add(
+      Map<String, Object?>.of(base)..['attemptedCompensations'] = 'not-an-int',
+    );
+    return maps;
+  }
+}
+
 class ConflictFailureMockData {
   ConflictFailureMockData._();
 
@@ -5420,6 +5705,25 @@ class ConflictFailureMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class ConflictFailureWireFixtures {
+  ConflictFailureWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ConflictFailureMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('message'));
+    maps.add(Map<String, Object?>.of(base)..['message'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['traceId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['isRetryable'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    return maps;
   }
 }
 
@@ -5451,6 +5755,25 @@ class NotFoundFailureMockData {
   }
 }
 
+class NotFoundFailureWireFixtures {
+  NotFoundFailureWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return NotFoundFailureMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('message'));
+    maps.add(Map<String, Object?>.of(base)..['message'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['traceId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['isRetryable'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    return maps;
+  }
+}
+
 class PolicyDeniedFailureMockData {
   PolicyDeniedFailureMockData._();
 
@@ -5476,6 +5799,25 @@ class PolicyDeniedFailureMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class PolicyDeniedFailureWireFixtures {
+  PolicyDeniedFailureWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return PolicyDeniedFailureMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('message'));
+    maps.add(Map<String, Object?>.of(base)..['message'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['traceId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['isRetryable'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    return maps;
   }
 }
 
@@ -5509,6 +5851,27 @@ class UnauthenticatedFailureMockData {
   }
 }
 
+class UnauthenticatedFailureWireFixtures {
+  UnauthenticatedFailureWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return UnauthenticatedFailureMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('message'));
+    maps.add(Map<String, Object?>.of(base)..['message'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['traceId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['isRetryable'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['provider'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['renewalHint'] = 12345);
+    return maps;
+  }
+}
+
 class StorageFailureMockData {
   StorageFailureMockData._();
 
@@ -5531,6 +5894,25 @@ class StorageFailureMockData {
 
   static List<StorageFailure> list({int count = 10}) {
     return List<StorageFailure>.generate(count, (index) => single(seed: index));
+  }
+}
+
+class StorageFailureWireFixtures {
+  StorageFailureWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return StorageFailureMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('message'));
+    maps.add(Map<String, Object?>.of(base)..['message'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['traceId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['isRetryable'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    return maps;
   }
 }
 
@@ -5562,6 +5944,25 @@ class UnexpectedFailureMockData {
   }
 }
 
+class UnexpectedFailureWireFixtures {
+  UnexpectedFailureWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return UnexpectedFailureMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('message'));
+    maps.add(Map<String, Object?>.of(base)..['message'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['traceId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['isRetryable'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    return maps;
+  }
+}
+
 class SyncCursorRejectedFailureMockData {
   SyncCursorRejectedFailureMockData._();
 
@@ -5587,6 +5988,25 @@ class SyncCursorRejectedFailureMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class SyncCursorRejectedFailureWireFixtures {
+  SyncCursorRejectedFailureWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return SyncCursorRejectedFailureMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('message'));
+    maps.add(Map<String, Object?>.of(base)..['message'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['traceId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['isRetryable'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    return maps;
   }
 }
 
@@ -5617,6 +6037,27 @@ class InterruptedFailureMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class InterruptedFailureWireFixtures {
+  InterruptedFailureWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return InterruptedFailureMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('message'));
+    maps.add(Map<String, Object?>.of(base)..['message'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['traceId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['isRetryable'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['requestId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['partialOutput'] = 'not-a-map');
+    return maps;
   }
 }
 
@@ -8048,43 +8489,1643 @@ abstract final class InterruptedFailureFields {
   ) => root.copyWith(partialOutput: value);
 }
 
+/// The reflection-free value descriptor for [NetworkFailure] (arrrrny/zorphy#1167).
+final class _NetworkFailureDescriptor
+    implements ZorphyValueDescriptor<NetworkFailure> {
+  const _NetworkFailureDescriptor._();
+
+  static final List<ZorphyDescriptorField<NetworkFailure, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<NetworkFailure, Object?>(
+      'message',
+      (entity) => entity.message,
+      (entity, value) => entity.copyWith(message: value as String),
+    )),
+    (ZorphyDescriptorField<NetworkFailure, Object?>(
+      'traceId',
+      (entity) => entity.traceId,
+      (entity, value) => entity.copyWith(traceId: value as String?),
+    )),
+    (ZorphyDescriptorField<NetworkFailure, Object?>(
+      'isRetryable',
+      (entity) => entity.isRetryable,
+      (entity, value) => entity.copyWith(isRetryable: value as bool),
+    )),
+    (ZorphyDescriptorField<NetworkFailure, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String?),
+    )),
+    (ZorphyDescriptorField<NetworkFailure, Object?>(
+      'statusCode',
+      (entity) => entity.statusCode,
+      (entity, value) => entity.copyWith(statusCode: value as int?),
+    )),
+    (ZorphyDescriptorField<NetworkFailure, Object?>(
+      'retryAfter',
+      (entity) => entity.retryAfter,
+      (entity, value) => entity.copyWith(retryAfter: value as Duration?),
+    )),
+    (ZorphyDescriptorField<NetworkFailure, Object?>(
+      'requestUri',
+      (entity) => entity.requestUri,
+      (entity, value) => entity.copyWith(requestUri: value as Uri?),
+    )),
+    (ZorphyDescriptorField<NetworkFailure, Object?>(
+      'reason',
+      (entity) => entity.reason,
+      (entity, value) =>
+          entity.copyWith(reason: value as NetworkFailureReason?),
+    )),
+    (ZorphyDescriptorField<NetworkFailure, Object?>(
+      'vendorCode',
+      (entity) => entity.vendorCode,
+      (entity, value) => entity.copyWith(vendorCode: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    NetworkFailure.messagePointer,
+    NetworkFailure.traceIdPointer,
+    NetworkFailure.isRetryablePointer,
+    NetworkFailure.codePointer,
+    NetworkFailure.statusCodePointer,
+    NetworkFailure.retryAfterPointer,
+    NetworkFailure.requestUriPointer,
+    NetworkFailure.reasonPointer,
+    NetworkFailure.vendorCodePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    NetworkFailure.messagePointer,
+    NetworkFailure.traceIdPointer,
+    NetworkFailure.isRetryablePointer,
+    NetworkFailure.codePointer,
+    NetworkFailure.statusCodePointer,
+    NetworkFailure.retryAfterPointer,
+    NetworkFailure.requestUriPointer,
+    NetworkFailure.reasonPointer,
+    NetworkFailure.vendorCodePointer,
+  ];
+
+  String get typeName {
+    return 'NetworkFailure';
+  }
+
+  List<ZorphyDescriptorField<NetworkFailure, Object?>> get fields {
+    return [
+      ZorphyDescriptorField<NetworkFailure, Object?>(
+        'message',
+        (entity) => entity.message,
+        (entity, value) => entity.copyWith(message: value as String),
+      ),
+      ZorphyDescriptorField<NetworkFailure, Object?>(
+        'traceId',
+        (entity) => entity.traceId,
+        (entity, value) => entity.copyWith(traceId: value as String?),
+      ),
+      ZorphyDescriptorField<NetworkFailure, Object?>(
+        'isRetryable',
+        (entity) => entity.isRetryable,
+        (entity, value) => entity.copyWith(isRetryable: value as bool),
+      ),
+      ZorphyDescriptorField<NetworkFailure, Object?>(
+        'code',
+        (entity) => entity.code,
+        (entity, value) => entity.copyWith(code: value as String?),
+      ),
+      ZorphyDescriptorField<NetworkFailure, Object?>(
+        'statusCode',
+        (entity) => entity.statusCode,
+        (entity, value) => entity.copyWith(statusCode: value as int?),
+      ),
+      ZorphyDescriptorField<NetworkFailure, Object?>(
+        'retryAfter',
+        (entity) => entity.retryAfter,
+        (entity, value) => entity.copyWith(retryAfter: value as Duration?),
+      ),
+      ZorphyDescriptorField<NetworkFailure, Object?>(
+        'requestUri',
+        (entity) => entity.requestUri,
+        (entity, value) => entity.copyWith(requestUri: value as Uri?),
+      ),
+      ZorphyDescriptorField<NetworkFailure, Object?>(
+        'reason',
+        (entity) => entity.reason,
+        (entity, value) =>
+            entity.copyWith(reason: value as NetworkFailureReason?),
+      ),
+      ZorphyDescriptorField<NetworkFailure, Object?>(
+        'vendorCode',
+        (entity) => entity.vendorCode,
+        (entity, value) => entity.copyWith(vendorCode: value as String?),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(NetworkFailure entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<NetworkFailure> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return NetworkFailure.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<NetworkFailure, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<NetworkFailure, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [RateLimitFailure] (arrrrny/zorphy#1167).
+final class _RateLimitFailureDescriptor
+    implements ZorphyValueDescriptor<RateLimitFailure> {
+  const _RateLimitFailureDescriptor._();
+
+  static final List<ZorphyDescriptorField<RateLimitFailure, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<RateLimitFailure, Object?>(
+      'message',
+      (entity) => entity.message,
+      (entity, value) => entity.copyWith(message: value as String),
+    )),
+    (ZorphyDescriptorField<RateLimitFailure, Object?>(
+      'traceId',
+      (entity) => entity.traceId,
+      (entity, value) => entity.copyWith(traceId: value as String?),
+    )),
+    (ZorphyDescriptorField<RateLimitFailure, Object?>(
+      'isRetryable',
+      (entity) => entity.isRetryable,
+      (entity, value) => entity.copyWith(isRetryable: value as bool),
+    )),
+    (ZorphyDescriptorField<RateLimitFailure, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String?),
+    )),
+    (ZorphyDescriptorField<RateLimitFailure, Object?>(
+      'retryAfter',
+      (entity) => entity.retryAfter,
+      (entity, value) => entity.copyWith(retryAfter: value as Duration?),
+    )),
+    (ZorphyDescriptorField<RateLimitFailure, Object?>(
+      'scope',
+      (entity) => entity.scope,
+      (entity, value) => entity.copyWith(scope: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RateLimitFailure.messagePointer,
+    RateLimitFailure.traceIdPointer,
+    RateLimitFailure.isRetryablePointer,
+    RateLimitFailure.codePointer,
+    RateLimitFailure.retryAfterPointer,
+    RateLimitFailure.scopePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RateLimitFailure.messagePointer,
+    RateLimitFailure.traceIdPointer,
+    RateLimitFailure.isRetryablePointer,
+    RateLimitFailure.codePointer,
+    RateLimitFailure.retryAfterPointer,
+    RateLimitFailure.scopePointer,
+  ];
+
+  String get typeName {
+    return 'RateLimitFailure';
+  }
+
+  List<ZorphyDescriptorField<RateLimitFailure, Object?>> get fields {
+    return [
+      ZorphyDescriptorField<RateLimitFailure, Object?>(
+        'message',
+        (entity) => entity.message,
+        (entity, value) => entity.copyWith(message: value as String),
+      ),
+      ZorphyDescriptorField<RateLimitFailure, Object?>(
+        'traceId',
+        (entity) => entity.traceId,
+        (entity, value) => entity.copyWith(traceId: value as String?),
+      ),
+      ZorphyDescriptorField<RateLimitFailure, Object?>(
+        'isRetryable',
+        (entity) => entity.isRetryable,
+        (entity, value) => entity.copyWith(isRetryable: value as bool),
+      ),
+      ZorphyDescriptorField<RateLimitFailure, Object?>(
+        'code',
+        (entity) => entity.code,
+        (entity, value) => entity.copyWith(code: value as String?),
+      ),
+      ZorphyDescriptorField<RateLimitFailure, Object?>(
+        'retryAfter',
+        (entity) => entity.retryAfter,
+        (entity, value) => entity.copyWith(retryAfter: value as Duration?),
+      ),
+      ZorphyDescriptorField<RateLimitFailure, Object?>(
+        'scope',
+        (entity) => entity.scope,
+        (entity, value) => entity.copyWith(scope: value as String?),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(RateLimitFailure entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<RateLimitFailure> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return RateLimitFailure.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<RateLimitFailure, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<RateLimitFailure, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [TimeoutFailure] (arrrrny/zorphy#1167).
+final class _TimeoutFailureDescriptor
+    implements ZorphyValueDescriptor<TimeoutFailure> {
+  const _TimeoutFailureDescriptor._();
+
+  static final List<ZorphyDescriptorField<TimeoutFailure, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<TimeoutFailure, Object?>(
+      'message',
+      (entity) => entity.message,
+      (entity, value) => entity.copyWith(message: value as String),
+    )),
+    (ZorphyDescriptorField<TimeoutFailure, Object?>(
+      'traceId',
+      (entity) => entity.traceId,
+      (entity, value) => entity.copyWith(traceId: value as String?),
+    )),
+    (ZorphyDescriptorField<TimeoutFailure, Object?>(
+      'isRetryable',
+      (entity) => entity.isRetryable,
+      (entity, value) => entity.copyWith(isRetryable: value as bool),
+    )),
+    (ZorphyDescriptorField<TimeoutFailure, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    TimeoutFailure.messagePointer,
+    TimeoutFailure.traceIdPointer,
+    TimeoutFailure.isRetryablePointer,
+    TimeoutFailure.codePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    TimeoutFailure.messagePointer,
+    TimeoutFailure.traceIdPointer,
+    TimeoutFailure.isRetryablePointer,
+    TimeoutFailure.codePointer,
+  ];
+
+  String get typeName {
+    return 'TimeoutFailure';
+  }
+
+  List<ZorphyDescriptorField<TimeoutFailure, Object?>> get fields {
+    return [
+      ZorphyDescriptorField<TimeoutFailure, Object?>(
+        'message',
+        (entity) => entity.message,
+        (entity, value) => entity.copyWith(message: value as String),
+      ),
+      ZorphyDescriptorField<TimeoutFailure, Object?>(
+        'traceId',
+        (entity) => entity.traceId,
+        (entity, value) => entity.copyWith(traceId: value as String?),
+      ),
+      ZorphyDescriptorField<TimeoutFailure, Object?>(
+        'isRetryable',
+        (entity) => entity.isRetryable,
+        (entity, value) => entity.copyWith(isRetryable: value as bool),
+      ),
+      ZorphyDescriptorField<TimeoutFailure, Object?>(
+        'code',
+        (entity) => entity.code,
+        (entity, value) => entity.copyWith(code: value as String?),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(TimeoutFailure entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<TimeoutFailure> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return TimeoutFailure.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<TimeoutFailure, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<TimeoutFailure, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [BoundaryViolationFailure] (arrrrny/zorphy#1167).
+final class _BoundaryViolationFailureDescriptor
+    implements ZorphyValueDescriptor<BoundaryViolationFailure> {
+  const _BoundaryViolationFailureDescriptor._();
+
+  static final List<ZorphyDescriptorField<BoundaryViolationFailure, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<BoundaryViolationFailure, Object?>(
+      'message',
+      (entity) => entity.message,
+      (entity, value) => entity.copyWith(message: value as String),
+    )),
+    (ZorphyDescriptorField<BoundaryViolationFailure, Object?>(
+      'violations',
+      (entity) => entity.violations,
+      (entity, value) =>
+          entity.copyWith(violations: value as List<FieldViolation>),
+    )),
+    (ZorphyDescriptorField<BoundaryViolationFailure, Object?>(
+      'traceId',
+      (entity) => entity.traceId,
+      (entity, value) => entity.copyWith(traceId: value as String?),
+    )),
+    (ZorphyDescriptorField<BoundaryViolationFailure, Object?>(
+      'isRetryable',
+      (entity) => entity.isRetryable,
+      (entity, value) => entity.copyWith(isRetryable: value as bool),
+    )),
+    (ZorphyDescriptorField<BoundaryViolationFailure, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    BoundaryViolationFailure.messagePointer,
+    BoundaryViolationFailure.violationsPointer,
+    BoundaryViolationFailure.traceIdPointer,
+    BoundaryViolationFailure.isRetryablePointer,
+    BoundaryViolationFailure.codePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    BoundaryViolationFailure.messagePointer,
+    BoundaryViolationFailure.violationsPointer,
+    BoundaryViolationFailure.traceIdPointer,
+    BoundaryViolationFailure.isRetryablePointer,
+    BoundaryViolationFailure.codePointer,
+  ];
+
+  String get typeName {
+    return 'BoundaryViolationFailure';
+  }
+
+  List<ZorphyDescriptorField<BoundaryViolationFailure, Object?>> get fields {
+    return [
+      ZorphyDescriptorField<BoundaryViolationFailure, Object?>(
+        'message',
+        (entity) => entity.message,
+        (entity, value) => entity.copyWith(message: value as String),
+      ),
+      ZorphyDescriptorField<BoundaryViolationFailure, Object?>(
+        'violations',
+        (entity) => entity.violations,
+        (entity, value) =>
+            entity.copyWith(violations: value as List<FieldViolation>),
+      ),
+      ZorphyDescriptorField<BoundaryViolationFailure, Object?>(
+        'traceId',
+        (entity) => entity.traceId,
+        (entity, value) => entity.copyWith(traceId: value as String?),
+      ),
+      ZorphyDescriptorField<BoundaryViolationFailure, Object?>(
+        'isRetryable',
+        (entity) => entity.isRetryable,
+        (entity, value) => entity.copyWith(isRetryable: value as bool),
+      ),
+      ZorphyDescriptorField<BoundaryViolationFailure, Object?>(
+        'code',
+        (entity) => entity.code,
+        (entity, value) => entity.copyWith(code: value as String?),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(BoundaryViolationFailure entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<BoundaryViolationFailure> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return BoundaryViolationFailure.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<BoundaryViolationFailure, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<BoundaryViolationFailure, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [CancelledFailure] (arrrrny/zorphy#1167).
+final class _CancelledFailureDescriptor
+    implements ZorphyValueDescriptor<CancelledFailure> {
+  const _CancelledFailureDescriptor._();
+
+  static final List<ZorphyDescriptorField<CancelledFailure, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<CancelledFailure, Object?>(
+      'message',
+      (entity) => entity.message,
+      (entity, value) => entity.copyWith(message: value as String),
+    )),
+    (ZorphyDescriptorField<CancelledFailure, Object?>(
+      'traceId',
+      (entity) => entity.traceId,
+      (entity, value) => entity.copyWith(traceId: value as String?),
+    )),
+    (ZorphyDescriptorField<CancelledFailure, Object?>(
+      'isRetryable',
+      (entity) => entity.isRetryable,
+      (entity, value) => entity.copyWith(isRetryable: value as bool),
+    )),
+    (ZorphyDescriptorField<CancelledFailure, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    CancelledFailure.messagePointer,
+    CancelledFailure.traceIdPointer,
+    CancelledFailure.isRetryablePointer,
+    CancelledFailure.codePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    CancelledFailure.messagePointer,
+    CancelledFailure.traceIdPointer,
+    CancelledFailure.isRetryablePointer,
+    CancelledFailure.codePointer,
+  ];
+
+  String get typeName {
+    return 'CancelledFailure';
+  }
+
+  List<ZorphyDescriptorField<CancelledFailure, Object?>> get fields {
+    return [
+      ZorphyDescriptorField<CancelledFailure, Object?>(
+        'message',
+        (entity) => entity.message,
+        (entity, value) => entity.copyWith(message: value as String),
+      ),
+      ZorphyDescriptorField<CancelledFailure, Object?>(
+        'traceId',
+        (entity) => entity.traceId,
+        (entity, value) => entity.copyWith(traceId: value as String?),
+      ),
+      ZorphyDescriptorField<CancelledFailure, Object?>(
+        'isRetryable',
+        (entity) => entity.isRetryable,
+        (entity, value) => entity.copyWith(isRetryable: value as bool),
+      ),
+      ZorphyDescriptorField<CancelledFailure, Object?>(
+        'code',
+        (entity) => entity.code,
+        (entity, value) => entity.copyWith(code: value as String?),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(CancelledFailure entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<CancelledFailure> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return CancelledFailure.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<CancelledFailure, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<CancelledFailure, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [CompositeAbortFailure] (arrrrny/zorphy#1167).
+final class _CompositeAbortFailureDescriptor
+    implements ZorphyValueDescriptor<CompositeAbortFailure> {
+  const _CompositeAbortFailureDescriptor._();
+
+  static final List<ZorphyDescriptorField<CompositeAbortFailure, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<CompositeAbortFailure, Object?>(
+      'message',
+      (entity) => entity.message,
+      (entity, value) => entity.copyWith(message: value as String),
+    )),
+    (ZorphyDescriptorField<CompositeAbortFailure, Object?>(
+      'traceId',
+      (entity) => entity.traceId,
+      (entity, value) => entity.copyWith(traceId: value as String?),
+    )),
+    (ZorphyDescriptorField<CompositeAbortFailure, Object?>(
+      'isRetryable',
+      (entity) => entity.isRetryable,
+      (entity, value) => entity.copyWith(isRetryable: value as bool),
+    )),
+    (ZorphyDescriptorField<CompositeAbortFailure, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String?),
+    )),
+    (ZorphyDescriptorField<CompositeAbortFailure, Object?>(
+      'failures',
+      (entity) => entity.failures,
+      (entity, value) => entity.copyWith(failures: value as List<AppFailure>),
+    )),
+    (ZorphyDescriptorField<CompositeAbortFailure, Object?>(
+      'attemptedCompensations',
+      (entity) => entity.attemptedCompensations,
+      (entity, value) => entity.copyWith(attemptedCompensations: value as int),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    CompositeAbortFailure.messagePointer,
+    CompositeAbortFailure.traceIdPointer,
+    CompositeAbortFailure.isRetryablePointer,
+    CompositeAbortFailure.codePointer,
+    CompositeAbortFailure.failuresPointer,
+    CompositeAbortFailure.attemptedCompensationsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    CompositeAbortFailure.messagePointer,
+    CompositeAbortFailure.traceIdPointer,
+    CompositeAbortFailure.isRetryablePointer,
+    CompositeAbortFailure.codePointer,
+    CompositeAbortFailure.failuresPointer,
+    CompositeAbortFailure.attemptedCompensationsPointer,
+  ];
+
+  String get typeName {
+    return 'CompositeAbortFailure';
+  }
+
+  List<ZorphyDescriptorField<CompositeAbortFailure, Object?>> get fields {
+    return [
+      ZorphyDescriptorField<CompositeAbortFailure, Object?>(
+        'message',
+        (entity) => entity.message,
+        (entity, value) => entity.copyWith(message: value as String),
+      ),
+      ZorphyDescriptorField<CompositeAbortFailure, Object?>(
+        'traceId',
+        (entity) => entity.traceId,
+        (entity, value) => entity.copyWith(traceId: value as String?),
+      ),
+      ZorphyDescriptorField<CompositeAbortFailure, Object?>(
+        'isRetryable',
+        (entity) => entity.isRetryable,
+        (entity, value) => entity.copyWith(isRetryable: value as bool),
+      ),
+      ZorphyDescriptorField<CompositeAbortFailure, Object?>(
+        'code',
+        (entity) => entity.code,
+        (entity, value) => entity.copyWith(code: value as String?),
+      ),
+      ZorphyDescriptorField<CompositeAbortFailure, Object?>(
+        'failures',
+        (entity) => entity.failures,
+        (entity, value) => entity.copyWith(failures: value as List<AppFailure>),
+      ),
+      ZorphyDescriptorField<CompositeAbortFailure, Object?>(
+        'attemptedCompensations',
+        (entity) => entity.attemptedCompensations,
+        (entity, value) =>
+            entity.copyWith(attemptedCompensations: value as int),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(CompositeAbortFailure entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<CompositeAbortFailure> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return CompositeAbortFailure.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<CompositeAbortFailure, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<CompositeAbortFailure, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [ConflictFailure] (arrrrny/zorphy#1167).
+final class _ConflictFailureDescriptor
+    implements ZorphyValueDescriptor<ConflictFailure> {
+  const _ConflictFailureDescriptor._();
+
+  static final List<ZorphyDescriptorField<ConflictFailure, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ConflictFailure, Object?>(
+      'message',
+      (entity) => entity.message,
+      (entity, value) => entity.copyWith(message: value as String),
+    )),
+    (ZorphyDescriptorField<ConflictFailure, Object?>(
+      'traceId',
+      (entity) => entity.traceId,
+      (entity, value) => entity.copyWith(traceId: value as String?),
+    )),
+    (ZorphyDescriptorField<ConflictFailure, Object?>(
+      'isRetryable',
+      (entity) => entity.isRetryable,
+      (entity, value) => entity.copyWith(isRetryable: value as bool),
+    )),
+    (ZorphyDescriptorField<ConflictFailure, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ConflictFailure.messagePointer,
+    ConflictFailure.traceIdPointer,
+    ConflictFailure.isRetryablePointer,
+    ConflictFailure.codePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ConflictFailure.messagePointer,
+    ConflictFailure.traceIdPointer,
+    ConflictFailure.isRetryablePointer,
+    ConflictFailure.codePointer,
+  ];
+
+  String get typeName {
+    return 'ConflictFailure';
+  }
+
+  List<ZorphyDescriptorField<ConflictFailure, Object?>> get fields {
+    return [
+      ZorphyDescriptorField<ConflictFailure, Object?>(
+        'message',
+        (entity) => entity.message,
+        (entity, value) => entity.copyWith(message: value as String),
+      ),
+      ZorphyDescriptorField<ConflictFailure, Object?>(
+        'traceId',
+        (entity) => entity.traceId,
+        (entity, value) => entity.copyWith(traceId: value as String?),
+      ),
+      ZorphyDescriptorField<ConflictFailure, Object?>(
+        'isRetryable',
+        (entity) => entity.isRetryable,
+        (entity, value) => entity.copyWith(isRetryable: value as bool),
+      ),
+      ZorphyDescriptorField<ConflictFailure, Object?>(
+        'code',
+        (entity) => entity.code,
+        (entity, value) => entity.copyWith(code: value as String?),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ConflictFailure entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ConflictFailure> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ConflictFailure.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<ConflictFailure, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ConflictFailure, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [NotFoundFailure] (arrrrny/zorphy#1167).
+final class _NotFoundFailureDescriptor
+    implements ZorphyValueDescriptor<NotFoundFailure> {
+  const _NotFoundFailureDescriptor._();
+
+  static final List<ZorphyDescriptorField<NotFoundFailure, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<NotFoundFailure, Object?>(
+      'message',
+      (entity) => entity.message,
+      (entity, value) => entity.copyWith(message: value as String),
+    )),
+    (ZorphyDescriptorField<NotFoundFailure, Object?>(
+      'traceId',
+      (entity) => entity.traceId,
+      (entity, value) => entity.copyWith(traceId: value as String?),
+    )),
+    (ZorphyDescriptorField<NotFoundFailure, Object?>(
+      'isRetryable',
+      (entity) => entity.isRetryable,
+      (entity, value) => entity.copyWith(isRetryable: value as bool),
+    )),
+    (ZorphyDescriptorField<NotFoundFailure, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    NotFoundFailure.messagePointer,
+    NotFoundFailure.traceIdPointer,
+    NotFoundFailure.isRetryablePointer,
+    NotFoundFailure.codePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    NotFoundFailure.messagePointer,
+    NotFoundFailure.traceIdPointer,
+    NotFoundFailure.isRetryablePointer,
+    NotFoundFailure.codePointer,
+  ];
+
+  String get typeName {
+    return 'NotFoundFailure';
+  }
+
+  List<ZorphyDescriptorField<NotFoundFailure, Object?>> get fields {
+    return [
+      ZorphyDescriptorField<NotFoundFailure, Object?>(
+        'message',
+        (entity) => entity.message,
+        (entity, value) => entity.copyWith(message: value as String),
+      ),
+      ZorphyDescriptorField<NotFoundFailure, Object?>(
+        'traceId',
+        (entity) => entity.traceId,
+        (entity, value) => entity.copyWith(traceId: value as String?),
+      ),
+      ZorphyDescriptorField<NotFoundFailure, Object?>(
+        'isRetryable',
+        (entity) => entity.isRetryable,
+        (entity, value) => entity.copyWith(isRetryable: value as bool),
+      ),
+      ZorphyDescriptorField<NotFoundFailure, Object?>(
+        'code',
+        (entity) => entity.code,
+        (entity, value) => entity.copyWith(code: value as String?),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(NotFoundFailure entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<NotFoundFailure> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return NotFoundFailure.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<NotFoundFailure, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<NotFoundFailure, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [PolicyDeniedFailure] (arrrrny/zorphy#1167).
+final class _PolicyDeniedFailureDescriptor
+    implements ZorphyValueDescriptor<PolicyDeniedFailure> {
+  const _PolicyDeniedFailureDescriptor._();
+
+  static final List<ZorphyDescriptorField<PolicyDeniedFailure, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<PolicyDeniedFailure, Object?>(
+      'message',
+      (entity) => entity.message,
+      (entity, value) => entity.copyWith(message: value as String),
+    )),
+    (ZorphyDescriptorField<PolicyDeniedFailure, Object?>(
+      'traceId',
+      (entity) => entity.traceId,
+      (entity, value) => entity.copyWith(traceId: value as String?),
+    )),
+    (ZorphyDescriptorField<PolicyDeniedFailure, Object?>(
+      'isRetryable',
+      (entity) => entity.isRetryable,
+      (entity, value) => entity.copyWith(isRetryable: value as bool),
+    )),
+    (ZorphyDescriptorField<PolicyDeniedFailure, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    PolicyDeniedFailure.messagePointer,
+    PolicyDeniedFailure.traceIdPointer,
+    PolicyDeniedFailure.isRetryablePointer,
+    PolicyDeniedFailure.codePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    PolicyDeniedFailure.messagePointer,
+    PolicyDeniedFailure.traceIdPointer,
+    PolicyDeniedFailure.isRetryablePointer,
+    PolicyDeniedFailure.codePointer,
+  ];
+
+  String get typeName {
+    return 'PolicyDeniedFailure';
+  }
+
+  List<ZorphyDescriptorField<PolicyDeniedFailure, Object?>> get fields {
+    return [
+      ZorphyDescriptorField<PolicyDeniedFailure, Object?>(
+        'message',
+        (entity) => entity.message,
+        (entity, value) => entity.copyWith(message: value as String),
+      ),
+      ZorphyDescriptorField<PolicyDeniedFailure, Object?>(
+        'traceId',
+        (entity) => entity.traceId,
+        (entity, value) => entity.copyWith(traceId: value as String?),
+      ),
+      ZorphyDescriptorField<PolicyDeniedFailure, Object?>(
+        'isRetryable',
+        (entity) => entity.isRetryable,
+        (entity, value) => entity.copyWith(isRetryable: value as bool),
+      ),
+      ZorphyDescriptorField<PolicyDeniedFailure, Object?>(
+        'code',
+        (entity) => entity.code,
+        (entity, value) => entity.copyWith(code: value as String?),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(PolicyDeniedFailure entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<PolicyDeniedFailure> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return PolicyDeniedFailure.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<PolicyDeniedFailure, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<PolicyDeniedFailure, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [UnauthenticatedFailure] (arrrrny/zorphy#1167).
+final class _UnauthenticatedFailureDescriptor
+    implements ZorphyValueDescriptor<UnauthenticatedFailure> {
+  const _UnauthenticatedFailureDescriptor._();
+
+  static final List<ZorphyDescriptorField<UnauthenticatedFailure, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<UnauthenticatedFailure, Object?>(
+      'message',
+      (entity) => entity.message,
+      (entity, value) => entity.copyWith(message: value as String),
+    )),
+    (ZorphyDescriptorField<UnauthenticatedFailure, Object?>(
+      'traceId',
+      (entity) => entity.traceId,
+      (entity, value) => entity.copyWith(traceId: value as String?),
+    )),
+    (ZorphyDescriptorField<UnauthenticatedFailure, Object?>(
+      'isRetryable',
+      (entity) => entity.isRetryable,
+      (entity, value) => entity.copyWith(isRetryable: value as bool),
+    )),
+    (ZorphyDescriptorField<UnauthenticatedFailure, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String?),
+    )),
+    (ZorphyDescriptorField<UnauthenticatedFailure, Object?>(
+      'provider',
+      (entity) => entity.provider,
+      (entity, value) => entity.copyWith(provider: value as String?),
+    )),
+    (ZorphyDescriptorField<UnauthenticatedFailure, Object?>(
+      'renewalHint',
+      (entity) => entity.renewalHint,
+      (entity, value) => entity.copyWith(renewalHint: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    UnauthenticatedFailure.messagePointer,
+    UnauthenticatedFailure.traceIdPointer,
+    UnauthenticatedFailure.isRetryablePointer,
+    UnauthenticatedFailure.codePointer,
+    UnauthenticatedFailure.providerPointer,
+    UnauthenticatedFailure.renewalHintPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    UnauthenticatedFailure.messagePointer,
+    UnauthenticatedFailure.traceIdPointer,
+    UnauthenticatedFailure.isRetryablePointer,
+    UnauthenticatedFailure.codePointer,
+    UnauthenticatedFailure.providerPointer,
+    UnauthenticatedFailure.renewalHintPointer,
+  ];
+
+  String get typeName {
+    return 'UnauthenticatedFailure';
+  }
+
+  List<ZorphyDescriptorField<UnauthenticatedFailure, Object?>> get fields {
+    return [
+      ZorphyDescriptorField<UnauthenticatedFailure, Object?>(
+        'message',
+        (entity) => entity.message,
+        (entity, value) => entity.copyWith(message: value as String),
+      ),
+      ZorphyDescriptorField<UnauthenticatedFailure, Object?>(
+        'traceId',
+        (entity) => entity.traceId,
+        (entity, value) => entity.copyWith(traceId: value as String?),
+      ),
+      ZorphyDescriptorField<UnauthenticatedFailure, Object?>(
+        'isRetryable',
+        (entity) => entity.isRetryable,
+        (entity, value) => entity.copyWith(isRetryable: value as bool),
+      ),
+      ZorphyDescriptorField<UnauthenticatedFailure, Object?>(
+        'code',
+        (entity) => entity.code,
+        (entity, value) => entity.copyWith(code: value as String?),
+      ),
+      ZorphyDescriptorField<UnauthenticatedFailure, Object?>(
+        'provider',
+        (entity) => entity.provider,
+        (entity, value) => entity.copyWith(provider: value as String?),
+      ),
+      ZorphyDescriptorField<UnauthenticatedFailure, Object?>(
+        'renewalHint',
+        (entity) => entity.renewalHint,
+        (entity, value) => entity.copyWith(renewalHint: value as String?),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(UnauthenticatedFailure entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<UnauthenticatedFailure> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return UnauthenticatedFailure.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<UnauthenticatedFailure, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<UnauthenticatedFailure, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [StorageFailure] (arrrrny/zorphy#1167).
+final class _StorageFailureDescriptor
+    implements ZorphyValueDescriptor<StorageFailure> {
+  const _StorageFailureDescriptor._();
+
+  static final List<ZorphyDescriptorField<StorageFailure, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<StorageFailure, Object?>(
+      'message',
+      (entity) => entity.message,
+      (entity, value) => entity.copyWith(message: value as String),
+    )),
+    (ZorphyDescriptorField<StorageFailure, Object?>(
+      'traceId',
+      (entity) => entity.traceId,
+      (entity, value) => entity.copyWith(traceId: value as String?),
+    )),
+    (ZorphyDescriptorField<StorageFailure, Object?>(
+      'isRetryable',
+      (entity) => entity.isRetryable,
+      (entity, value) => entity.copyWith(isRetryable: value as bool),
+    )),
+    (ZorphyDescriptorField<StorageFailure, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    StorageFailure.messagePointer,
+    StorageFailure.traceIdPointer,
+    StorageFailure.isRetryablePointer,
+    StorageFailure.codePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    StorageFailure.messagePointer,
+    StorageFailure.traceIdPointer,
+    StorageFailure.isRetryablePointer,
+    StorageFailure.codePointer,
+  ];
+
+  String get typeName {
+    return 'StorageFailure';
+  }
+
+  List<ZorphyDescriptorField<StorageFailure, Object?>> get fields {
+    return [
+      ZorphyDescriptorField<StorageFailure, Object?>(
+        'message',
+        (entity) => entity.message,
+        (entity, value) => entity.copyWith(message: value as String),
+      ),
+      ZorphyDescriptorField<StorageFailure, Object?>(
+        'traceId',
+        (entity) => entity.traceId,
+        (entity, value) => entity.copyWith(traceId: value as String?),
+      ),
+      ZorphyDescriptorField<StorageFailure, Object?>(
+        'isRetryable',
+        (entity) => entity.isRetryable,
+        (entity, value) => entity.copyWith(isRetryable: value as bool),
+      ),
+      ZorphyDescriptorField<StorageFailure, Object?>(
+        'code',
+        (entity) => entity.code,
+        (entity, value) => entity.copyWith(code: value as String?),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(StorageFailure entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<StorageFailure> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return StorageFailure.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<StorageFailure, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<StorageFailure, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [UnexpectedFailure] (arrrrny/zorphy#1167).
+final class _UnexpectedFailureDescriptor
+    implements ZorphyValueDescriptor<UnexpectedFailure> {
+  const _UnexpectedFailureDescriptor._();
+
+  static final List<ZorphyDescriptorField<UnexpectedFailure, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<UnexpectedFailure, Object?>(
+      'message',
+      (entity) => entity.message,
+      (entity, value) => entity.copyWith(message: value as String),
+    )),
+    (ZorphyDescriptorField<UnexpectedFailure, Object?>(
+      'traceId',
+      (entity) => entity.traceId,
+      (entity, value) => entity.copyWith(traceId: value as String?),
+    )),
+    (ZorphyDescriptorField<UnexpectedFailure, Object?>(
+      'isRetryable',
+      (entity) => entity.isRetryable,
+      (entity, value) => entity.copyWith(isRetryable: value as bool),
+    )),
+    (ZorphyDescriptorField<UnexpectedFailure, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    UnexpectedFailure.messagePointer,
+    UnexpectedFailure.traceIdPointer,
+    UnexpectedFailure.isRetryablePointer,
+    UnexpectedFailure.codePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    UnexpectedFailure.messagePointer,
+    UnexpectedFailure.traceIdPointer,
+    UnexpectedFailure.isRetryablePointer,
+    UnexpectedFailure.codePointer,
+  ];
+
+  String get typeName {
+    return 'UnexpectedFailure';
+  }
+
+  List<ZorphyDescriptorField<UnexpectedFailure, Object?>> get fields {
+    return [
+      ZorphyDescriptorField<UnexpectedFailure, Object?>(
+        'message',
+        (entity) => entity.message,
+        (entity, value) => entity.copyWith(message: value as String),
+      ),
+      ZorphyDescriptorField<UnexpectedFailure, Object?>(
+        'traceId',
+        (entity) => entity.traceId,
+        (entity, value) => entity.copyWith(traceId: value as String?),
+      ),
+      ZorphyDescriptorField<UnexpectedFailure, Object?>(
+        'isRetryable',
+        (entity) => entity.isRetryable,
+        (entity, value) => entity.copyWith(isRetryable: value as bool),
+      ),
+      ZorphyDescriptorField<UnexpectedFailure, Object?>(
+        'code',
+        (entity) => entity.code,
+        (entity, value) => entity.copyWith(code: value as String?),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(UnexpectedFailure entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<UnexpectedFailure> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return UnexpectedFailure.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<UnexpectedFailure, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<UnexpectedFailure, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [SyncCursorRejectedFailure] (arrrrny/zorphy#1167).
+final class _SyncCursorRejectedFailureDescriptor
+    implements ZorphyValueDescriptor<SyncCursorRejectedFailure> {
+  const _SyncCursorRejectedFailureDescriptor._();
+
+  static final List<ZorphyDescriptorField<SyncCursorRejectedFailure, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<SyncCursorRejectedFailure, Object?>(
+      'message',
+      (entity) => entity.message,
+      (entity, value) => entity.copyWith(message: value as String),
+    )),
+    (ZorphyDescriptorField<SyncCursorRejectedFailure, Object?>(
+      'traceId',
+      (entity) => entity.traceId,
+      (entity, value) => entity.copyWith(traceId: value as String?),
+    )),
+    (ZorphyDescriptorField<SyncCursorRejectedFailure, Object?>(
+      'isRetryable',
+      (entity) => entity.isRetryable,
+      (entity, value) => entity.copyWith(isRetryable: value as bool),
+    )),
+    (ZorphyDescriptorField<SyncCursorRejectedFailure, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    SyncCursorRejectedFailure.messagePointer,
+    SyncCursorRejectedFailure.traceIdPointer,
+    SyncCursorRejectedFailure.isRetryablePointer,
+    SyncCursorRejectedFailure.codePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    SyncCursorRejectedFailure.messagePointer,
+    SyncCursorRejectedFailure.traceIdPointer,
+    SyncCursorRejectedFailure.isRetryablePointer,
+    SyncCursorRejectedFailure.codePointer,
+  ];
+
+  String get typeName {
+    return 'SyncCursorRejectedFailure';
+  }
+
+  List<ZorphyDescriptorField<SyncCursorRejectedFailure, Object?>> get fields {
+    return [
+      ZorphyDescriptorField<SyncCursorRejectedFailure, Object?>(
+        'message',
+        (entity) => entity.message,
+        (entity, value) => entity.copyWith(message: value as String),
+      ),
+      ZorphyDescriptorField<SyncCursorRejectedFailure, Object?>(
+        'traceId',
+        (entity) => entity.traceId,
+        (entity, value) => entity.copyWith(traceId: value as String?),
+      ),
+      ZorphyDescriptorField<SyncCursorRejectedFailure, Object?>(
+        'isRetryable',
+        (entity) => entity.isRetryable,
+        (entity, value) => entity.copyWith(isRetryable: value as bool),
+      ),
+      ZorphyDescriptorField<SyncCursorRejectedFailure, Object?>(
+        'code',
+        (entity) => entity.code,
+        (entity, value) => entity.copyWith(code: value as String?),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(SyncCursorRejectedFailure entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<SyncCursorRejectedFailure> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return SyncCursorRejectedFailure.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<SyncCursorRejectedFailure, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<SyncCursorRejectedFailure, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
 /// The reflection-free value descriptor for [InterruptedFailure] (arrrrny/zorphy#1167).
 final class _InterruptedFailureDescriptor
     implements ZorphyValueDescriptor<InterruptedFailure> {
   const _InterruptedFailureDescriptor._();
 
+  static final List<ZorphyDescriptorField<InterruptedFailure, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<InterruptedFailure, Object?>(
+      'message',
+      (entity) => entity.message,
+      (entity, value) => entity.copyWith(message: value as String),
+    )),
+    (ZorphyDescriptorField<InterruptedFailure, Object?>(
+      'traceId',
+      (entity) => entity.traceId,
+      (entity, value) => entity.copyWith(traceId: value as String?),
+    )),
+    (ZorphyDescriptorField<InterruptedFailure, Object?>(
+      'isRetryable',
+      (entity) => entity.isRetryable,
+      (entity, value) => entity.copyWith(isRetryable: value as bool),
+    )),
+    (ZorphyDescriptorField<InterruptedFailure, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String?),
+    )),
+    (ZorphyDescriptorField<InterruptedFailure, Object?>(
+      'requestId',
+      (entity) => entity.requestId,
+      (entity, value) => entity.copyWith(requestId: value as String?),
+    )),
+    (ZorphyDescriptorField<InterruptedFailure, Object?>(
+      'partialOutput',
+      (entity) => entity.partialOutput,
+      (entity, value) =>
+          entity.copyWith(partialOutput: value as Map<String, Object?>?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    InterruptedFailure.messagePointer,
+    InterruptedFailure.traceIdPointer,
+    InterruptedFailure.isRetryablePointer,
+    InterruptedFailure.codePointer,
+    InterruptedFailure.requestIdPointer,
+    InterruptedFailure.partialOutputPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    InterruptedFailure.messagePointer,
+    InterruptedFailure.traceIdPointer,
+    InterruptedFailure.isRetryablePointer,
+    InterruptedFailure.codePointer,
+    InterruptedFailure.requestIdPointer,
+    InterruptedFailure.partialOutputPointer,
+  ];
+
   String get typeName {
     return 'InterruptedFailure';
   }
 
-  List<Field<InterruptedFailure, Object?>> get fields {
+  List<ZorphyDescriptorField<InterruptedFailure, Object?>> get fields {
     return [
-      Field<InterruptedFailure, Object?>(
+      ZorphyDescriptorField<InterruptedFailure, Object?>(
         'message',
         (entity) => entity.message,
         (entity, value) => entity.copyWith(message: value as String),
       ),
-      Field<InterruptedFailure, Object?>(
+      ZorphyDescriptorField<InterruptedFailure, Object?>(
         'traceId',
         (entity) => entity.traceId,
         (entity, value) => entity.copyWith(traceId: value as String?),
       ),
-      Field<InterruptedFailure, Object?>(
+      ZorphyDescriptorField<InterruptedFailure, Object?>(
         'isRetryable',
         (entity) => entity.isRetryable,
         (entity, value) => entity.copyWith(isRetryable: value as bool),
       ),
-      Field<InterruptedFailure, Object?>(
+      ZorphyDescriptorField<InterruptedFailure, Object?>(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String?),
       ),
-      Field<InterruptedFailure, Object?>(
+      ZorphyDescriptorField<InterruptedFailure, Object?>(
         'requestId',
         (entity) => entity.requestId,
         (entity, value) => entity.copyWith(requestId: value as String?),
       ),
-      Field<InterruptedFailure, Object?>(
+      ZorphyDescriptorField<InterruptedFailure, Object?>(
         'partialOutput',
         (entity) => entity.partialOutput,
         (entity, value) =>
@@ -8104,12 +10145,312 @@ final class _InterruptedFailureDescriptor
     return InterruptedFailure.fromWire(raw, mode: mode);
   }
 
-  Field<InterruptedFailure, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<InterruptedFailure, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<InterruptedFailure, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [AppFailure] (arrrrny/zorphy#1167).
+final class _AppFailureDescriptor implements ZorphyValueDescriptor<AppFailure> {
+  const _AppFailureDescriptor._();
+
+  static final List<ZorphyDescriptorField<AppFailure, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<AppFailure, Object?>(
+      'message',
+      (entity) => entity.message,
+      (entity, value) => switch (entity) {
+        NetworkFailure _node => _node.copyWith(message: value as String),
+        RateLimitFailure _node => _node.copyWith(message: value as String),
+        TimeoutFailure _node => _node.copyWith(message: value as String),
+        BoundaryViolationFailure _node => _node.copyWith(
+          message: value as String,
+        ),
+        CancelledFailure _node => _node.copyWith(message: value as String),
+        CompositeAbortFailure _node => _node.copyWith(message: value as String),
+        ConflictFailure _node => _node.copyWith(message: value as String),
+        NotFoundFailure _node => _node.copyWith(message: value as String),
+        PolicyDeniedFailure _node => _node.copyWith(message: value as String),
+        UnauthenticatedFailure _node => _node.copyWith(
+          message: value as String,
+        ),
+        StorageFailure _node => _node.copyWith(message: value as String),
+        UnexpectedFailure _node => _node.copyWith(message: value as String),
+        SyncCursorRejectedFailure _node => _node.copyWith(
+          message: value as String,
+        ),
+        InterruptedFailure _node => _node.copyWith(message: value as String),
+      },
+    )),
+    (ZorphyDescriptorField<AppFailure, Object?>(
+      'traceId',
+      (entity) => entity.traceId,
+      (entity, value) => switch (entity) {
+        NetworkFailure _node => _node.copyWith(traceId: value as String?),
+        RateLimitFailure _node => _node.copyWith(traceId: value as String?),
+        TimeoutFailure _node => _node.copyWith(traceId: value as String?),
+        BoundaryViolationFailure _node => _node.copyWith(
+          traceId: value as String?,
+        ),
+        CancelledFailure _node => _node.copyWith(traceId: value as String?),
+        CompositeAbortFailure _node => _node.copyWith(
+          traceId: value as String?,
+        ),
+        ConflictFailure _node => _node.copyWith(traceId: value as String?),
+        NotFoundFailure _node => _node.copyWith(traceId: value as String?),
+        PolicyDeniedFailure _node => _node.copyWith(traceId: value as String?),
+        UnauthenticatedFailure _node => _node.copyWith(
+          traceId: value as String?,
+        ),
+        StorageFailure _node => _node.copyWith(traceId: value as String?),
+        UnexpectedFailure _node => _node.copyWith(traceId: value as String?),
+        SyncCursorRejectedFailure _node => _node.copyWith(
+          traceId: value as String?,
+        ),
+        InterruptedFailure _node => _node.copyWith(traceId: value as String?),
+      },
+    )),
+    (ZorphyDescriptorField<AppFailure, Object?>(
+      'isRetryable',
+      (entity) => entity.isRetryable,
+      (entity, value) => switch (entity) {
+        NetworkFailure _node => _node.copyWith(isRetryable: value as bool),
+        RateLimitFailure _node => _node.copyWith(isRetryable: value as bool),
+        TimeoutFailure _node => _node.copyWith(isRetryable: value as bool),
+        BoundaryViolationFailure _node => _node.copyWith(
+          isRetryable: value as bool,
+        ),
+        CancelledFailure _node => _node.copyWith(isRetryable: value as bool),
+        CompositeAbortFailure _node => _node.copyWith(
+          isRetryable: value as bool,
+        ),
+        ConflictFailure _node => _node.copyWith(isRetryable: value as bool),
+        NotFoundFailure _node => _node.copyWith(isRetryable: value as bool),
+        PolicyDeniedFailure _node => _node.copyWith(isRetryable: value as bool),
+        UnauthenticatedFailure _node => _node.copyWith(
+          isRetryable: value as bool,
+        ),
+        StorageFailure _node => _node.copyWith(isRetryable: value as bool),
+        UnexpectedFailure _node => _node.copyWith(isRetryable: value as bool),
+        SyncCursorRejectedFailure _node => _node.copyWith(
+          isRetryable: value as bool,
+        ),
+        InterruptedFailure _node => _node.copyWith(isRetryable: value as bool),
+      },
+    )),
+    (ZorphyDescriptorField<AppFailure, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => switch (entity) {
+        NetworkFailure _node => _node.copyWith(code: value as String?),
+        RateLimitFailure _node => _node.copyWith(code: value as String?),
+        TimeoutFailure _node => _node.copyWith(code: value as String?),
+        BoundaryViolationFailure _node => _node.copyWith(
+          code: value as String?,
+        ),
+        CancelledFailure _node => _node.copyWith(code: value as String?),
+        CompositeAbortFailure _node => _node.copyWith(code: value as String?),
+        ConflictFailure _node => _node.copyWith(code: value as String?),
+        NotFoundFailure _node => _node.copyWith(code: value as String?),
+        PolicyDeniedFailure _node => _node.copyWith(code: value as String?),
+        UnauthenticatedFailure _node => _node.copyWith(code: value as String?),
+        StorageFailure _node => _node.copyWith(code: value as String?),
+        UnexpectedFailure _node => _node.copyWith(code: value as String?),
+        SyncCursorRejectedFailure _node => _node.copyWith(
+          code: value as String?,
+        ),
+        InterruptedFailure _node => _node.copyWith(code: value as String?),
+      },
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    AppFailure.messagePointer,
+    AppFailure.traceIdPointer,
+    AppFailure.isRetryablePointer,
+    AppFailure.codePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    AppFailure.messagePointer,
+    AppFailure.traceIdPointer,
+    AppFailure.isRetryablePointer,
+    AppFailure.codePointer,
+  ];
+
+  String get typeName {
+    return 'AppFailure';
+  }
+
+  List<ZorphyDescriptorField<AppFailure, Object?>> get fields {
+    return [
+      ZorphyDescriptorField<AppFailure, Object?>(
+        'message',
+        (entity) => entity.message,
+        (entity, value) => switch (entity) {
+          NetworkFailure _node => _node.copyWith(message: value as String),
+          RateLimitFailure _node => _node.copyWith(message: value as String),
+          TimeoutFailure _node => _node.copyWith(message: value as String),
+          BoundaryViolationFailure _node => _node.copyWith(
+            message: value as String,
+          ),
+          CancelledFailure _node => _node.copyWith(message: value as String),
+          CompositeAbortFailure _node => _node.copyWith(
+            message: value as String,
+          ),
+          ConflictFailure _node => _node.copyWith(message: value as String),
+          NotFoundFailure _node => _node.copyWith(message: value as String),
+          PolicyDeniedFailure _node => _node.copyWith(message: value as String),
+          UnauthenticatedFailure _node => _node.copyWith(
+            message: value as String,
+          ),
+          StorageFailure _node => _node.copyWith(message: value as String),
+          UnexpectedFailure _node => _node.copyWith(message: value as String),
+          SyncCursorRejectedFailure _node => _node.copyWith(
+            message: value as String,
+          ),
+          InterruptedFailure _node => _node.copyWith(message: value as String),
+        },
+      ),
+      ZorphyDescriptorField<AppFailure, Object?>(
+        'traceId',
+        (entity) => entity.traceId,
+        (entity, value) => switch (entity) {
+          NetworkFailure _node => _node.copyWith(traceId: value as String?),
+          RateLimitFailure _node => _node.copyWith(traceId: value as String?),
+          TimeoutFailure _node => _node.copyWith(traceId: value as String?),
+          BoundaryViolationFailure _node => _node.copyWith(
+            traceId: value as String?,
+          ),
+          CancelledFailure _node => _node.copyWith(traceId: value as String?),
+          CompositeAbortFailure _node => _node.copyWith(
+            traceId: value as String?,
+          ),
+          ConflictFailure _node => _node.copyWith(traceId: value as String?),
+          NotFoundFailure _node => _node.copyWith(traceId: value as String?),
+          PolicyDeniedFailure _node => _node.copyWith(
+            traceId: value as String?,
+          ),
+          UnauthenticatedFailure _node => _node.copyWith(
+            traceId: value as String?,
+          ),
+          StorageFailure _node => _node.copyWith(traceId: value as String?),
+          UnexpectedFailure _node => _node.copyWith(traceId: value as String?),
+          SyncCursorRejectedFailure _node => _node.copyWith(
+            traceId: value as String?,
+          ),
+          InterruptedFailure _node => _node.copyWith(traceId: value as String?),
+        },
+      ),
+      ZorphyDescriptorField<AppFailure, Object?>(
+        'isRetryable',
+        (entity) => entity.isRetryable,
+        (entity, value) => switch (entity) {
+          NetworkFailure _node => _node.copyWith(isRetryable: value as bool),
+          RateLimitFailure _node => _node.copyWith(isRetryable: value as bool),
+          TimeoutFailure _node => _node.copyWith(isRetryable: value as bool),
+          BoundaryViolationFailure _node => _node.copyWith(
+            isRetryable: value as bool,
+          ),
+          CancelledFailure _node => _node.copyWith(isRetryable: value as bool),
+          CompositeAbortFailure _node => _node.copyWith(
+            isRetryable: value as bool,
+          ),
+          ConflictFailure _node => _node.copyWith(isRetryable: value as bool),
+          NotFoundFailure _node => _node.copyWith(isRetryable: value as bool),
+          PolicyDeniedFailure _node => _node.copyWith(
+            isRetryable: value as bool,
+          ),
+          UnauthenticatedFailure _node => _node.copyWith(
+            isRetryable: value as bool,
+          ),
+          StorageFailure _node => _node.copyWith(isRetryable: value as bool),
+          UnexpectedFailure _node => _node.copyWith(isRetryable: value as bool),
+          SyncCursorRejectedFailure _node => _node.copyWith(
+            isRetryable: value as bool,
+          ),
+          InterruptedFailure _node => _node.copyWith(
+            isRetryable: value as bool,
+          ),
+        },
+      ),
+      ZorphyDescriptorField<AppFailure, Object?>(
+        'code',
+        (entity) => entity.code,
+        (entity, value) => switch (entity) {
+          NetworkFailure _node => _node.copyWith(code: value as String?),
+          RateLimitFailure _node => _node.copyWith(code: value as String?),
+          TimeoutFailure _node => _node.copyWith(code: value as String?),
+          BoundaryViolationFailure _node => _node.copyWith(
+            code: value as String?,
+          ),
+          CancelledFailure _node => _node.copyWith(code: value as String?),
+          CompositeAbortFailure _node => _node.copyWith(code: value as String?),
+          ConflictFailure _node => _node.copyWith(code: value as String?),
+          NotFoundFailure _node => _node.copyWith(code: value as String?),
+          PolicyDeniedFailure _node => _node.copyWith(code: value as String?),
+          UnauthenticatedFailure _node => _node.copyWith(
+            code: value as String?,
+          ),
+          StorageFailure _node => _node.copyWith(code: value as String?),
+          UnexpectedFailure _node => _node.copyWith(code: value as String?),
+          SyncCursorRejectedFailure _node => _node.copyWith(
+            code: value as String?,
+          ),
+          InterruptedFailure _node => _node.copyWith(code: value as String?),
+        },
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(AppFailure entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<AppFailure> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return AppFailure.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<AppFailure, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<AppFailure, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -10573,105 +12914,203 @@ extension InterruptedFailureMorphing on InterruptedFailure {
 final class AppFailureWireCodecs {
   AppFailureWireCodecs._();
 
-  static final ZorphyWireCodecTable<AppFailure> table =
-      ZorphyWireCodecTable<AppFailure>(<ZorphyWireCodecEntry<AppFailure>>[
-        ZorphyWireCodecEntry<AppFailure>(
-          typeName: 'network_failure',
-          matches: (Object? value) => value is NetworkFailure,
-          encode: (AppFailure value) => value.toWire(),
-          decode: (Map<String, Object?> wire) =>
-              NetworkFailure.fromWire(wire).valueOrNull,
-        ),
-        ZorphyWireCodecEntry<AppFailure>(
-          typeName: 'rate_limit_failure',
-          matches: (Object? value) => value is RateLimitFailure,
-          encode: (AppFailure value) => value.toWire(),
-          decode: (Map<String, Object?> wire) =>
-              RateLimitFailure.fromWire(wire).valueOrNull,
-        ),
-        ZorphyWireCodecEntry<AppFailure>(
-          typeName: 'timeout_failure',
-          matches: (Object? value) => value is TimeoutFailure,
-          encode: (AppFailure value) => value.toWire(),
-          decode: (Map<String, Object?> wire) =>
-              TimeoutFailure.fromWire(wire).valueOrNull,
-        ),
-        ZorphyWireCodecEntry<AppFailure>(
-          typeName: 'boundary_violation_failure',
-          matches: (Object? value) => value is BoundaryViolationFailure,
-          encode: (AppFailure value) => value.toWire(),
-          decode: (Map<String, Object?> wire) =>
-              BoundaryViolationFailure.fromWire(wire).valueOrNull,
-        ),
-        ZorphyWireCodecEntry<AppFailure>(
-          typeName: 'cancelled_failure',
-          matches: (Object? value) => value is CancelledFailure,
-          encode: (AppFailure value) => value.toWire(),
-          decode: (Map<String, Object?> wire) =>
-              CancelledFailure.fromWire(wire).valueOrNull,
-        ),
-        ZorphyWireCodecEntry<AppFailure>(
-          typeName: 'composite_abort_failure',
-          matches: (Object? value) => value is CompositeAbortFailure,
-          encode: (AppFailure value) => value.toWire(),
-          decode: (Map<String, Object?> wire) =>
-              CompositeAbortFailure.fromWire(wire).valueOrNull,
-        ),
-        ZorphyWireCodecEntry<AppFailure>(
-          typeName: 'conflict_failure',
-          matches: (Object? value) => value is ConflictFailure,
-          encode: (AppFailure value) => value.toWire(),
-          decode: (Map<String, Object?> wire) =>
-              ConflictFailure.fromWire(wire).valueOrNull,
-        ),
-        ZorphyWireCodecEntry<AppFailure>(
-          typeName: 'not_found_failure',
-          matches: (Object? value) => value is NotFoundFailure,
-          encode: (AppFailure value) => value.toWire(),
-          decode: (Map<String, Object?> wire) =>
-              NotFoundFailure.fromWire(wire).valueOrNull,
-        ),
-        ZorphyWireCodecEntry<AppFailure>(
-          typeName: 'policy_denied_failure',
-          matches: (Object? value) => value is PolicyDeniedFailure,
-          encode: (AppFailure value) => value.toWire(),
-          decode: (Map<String, Object?> wire) =>
-              PolicyDeniedFailure.fromWire(wire).valueOrNull,
-        ),
-        ZorphyWireCodecEntry<AppFailure>(
-          typeName: 'unauthenticated_failure',
-          matches: (Object? value) => value is UnauthenticatedFailure,
-          encode: (AppFailure value) => value.toWire(),
-          decode: (Map<String, Object?> wire) =>
-              UnauthenticatedFailure.fromWire(wire).valueOrNull,
-        ),
-        ZorphyWireCodecEntry<AppFailure>(
-          typeName: 'storage_failure',
-          matches: (Object? value) => value is StorageFailure,
-          encode: (AppFailure value) => value.toWire(),
-          decode: (Map<String, Object?> wire) =>
-              StorageFailure.fromWire(wire).valueOrNull,
-        ),
-        ZorphyWireCodecEntry<AppFailure>(
-          typeName: 'unexpected_failure',
-          matches: (Object? value) => value is UnexpectedFailure,
-          encode: (AppFailure value) => value.toWire(),
-          decode: (Map<String, Object?> wire) =>
-              UnexpectedFailure.fromWire(wire).valueOrNull,
-        ),
-        ZorphyWireCodecEntry<AppFailure>(
-          typeName: 'sync_cursor_rejected_failure',
-          matches: (Object? value) => value is SyncCursorRejectedFailure,
-          encode: (AppFailure value) => value.toWire(),
-          decode: (Map<String, Object?> wire) =>
-              SyncCursorRejectedFailure.fromWire(wire).valueOrNull,
-        ),
-        ZorphyWireCodecEntry<AppFailure>(
-          typeName: 'interrupted_failure',
-          matches: (Object? value) => value is InterruptedFailure,
-          encode: (AppFailure value) => value.toWire(),
-          decode: (Map<String, Object?> wire) =>
-              InterruptedFailure.fromWire(wire).valueOrNull,
-        ),
-      ]);
+  static final ZorphyWireCodecTable<AppFailure>
+  table = ZorphyWireCodecTable<AppFailure>(<ZorphyWireCodecEntry<AppFailure>>[
+    ZorphyWireCodecEntry<AppFailure>(
+      typeName: 'network_failure',
+      matches: (Object? value) => value is NetworkFailure,
+      encode: (AppFailure value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          NetworkFailure.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              NetworkFailure.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<AppFailure>(
+      typeName: 'rate_limit_failure',
+      matches: (Object? value) => value is RateLimitFailure,
+      encode: (AppFailure value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          RateLimitFailure.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              RateLimitFailure.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<AppFailure>(
+      typeName: 'timeout_failure',
+      matches: (Object? value) => value is TimeoutFailure,
+      encode: (AppFailure value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          TimeoutFailure.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              TimeoutFailure.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<AppFailure>(
+      typeName: 'boundary_violation_failure',
+      matches: (Object? value) => value is BoundaryViolationFailure,
+      encode: (AppFailure value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          BoundaryViolationFailure.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              BoundaryViolationFailure.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<AppFailure>(
+      typeName: 'cancelled_failure',
+      matches: (Object? value) => value is CancelledFailure,
+      encode: (AppFailure value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          CancelledFailure.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              CancelledFailure.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<AppFailure>(
+      typeName: 'composite_abort_failure',
+      matches: (Object? value) => value is CompositeAbortFailure,
+      encode: (AppFailure value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          CompositeAbortFailure.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              CompositeAbortFailure.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<AppFailure>(
+      typeName: 'conflict_failure',
+      matches: (Object? value) => value is ConflictFailure,
+      encode: (AppFailure value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          ConflictFailure.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              ConflictFailure.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<AppFailure>(
+      typeName: 'not_found_failure',
+      matches: (Object? value) => value is NotFoundFailure,
+      encode: (AppFailure value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          NotFoundFailure.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              NotFoundFailure.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<AppFailure>(
+      typeName: 'policy_denied_failure',
+      matches: (Object? value) => value is PolicyDeniedFailure,
+      encode: (AppFailure value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          PolicyDeniedFailure.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              PolicyDeniedFailure.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<AppFailure>(
+      typeName: 'unauthenticated_failure',
+      matches: (Object? value) => value is UnauthenticatedFailure,
+      encode: (AppFailure value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          UnauthenticatedFailure.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              UnauthenticatedFailure.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<AppFailure>(
+      typeName: 'storage_failure',
+      matches: (Object? value) => value is StorageFailure,
+      encode: (AppFailure value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          StorageFailure.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              StorageFailure.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<AppFailure>(
+      typeName: 'unexpected_failure',
+      matches: (Object? value) => value is UnexpectedFailure,
+      encode: (AppFailure value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          UnexpectedFailure.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              UnexpectedFailure.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<AppFailure>(
+      typeName: 'sync_cursor_rejected_failure',
+      matches: (Object? value) => value is SyncCursorRejectedFailure,
+      encode: (AppFailure value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          SyncCursorRejectedFailure.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              SyncCursorRejectedFailure.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<AppFailure>(
+      typeName: 'interrupted_failure',
+      matches: (Object? value) => value is InterruptedFailure,
+      encode: (AppFailure value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          InterruptedFailure.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              InterruptedFailure.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+  ]);
 }

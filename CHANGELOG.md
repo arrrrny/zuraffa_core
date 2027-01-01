@@ -1,3 +1,10 @@
+## 8.0.0-dev.76
+
+### Change
+- zorphy 5.0.0 coordinated major migration (#1746/#1747): the bare `Field` query class is removed in favor of `ZorphyDescriptorField` — hand-written descriptor key getter, store/descriptor/proof test fixtures and the umbrella barrel probe migrated; `io.dart` drops its `hide Field` and the umbrella barrel stays unhidden (the #2618 `code_builder.Field` collision is gone for good).
+- zorphy 5.0.0 emitter output adopted: regenerated `*.zorphy.dart` parts (new `WireFixtures`/`Fields` companions, `EnumName` wire fix) — public surface contract sets re-pinned accordingly (+111 symbols, additive only).
+- Tooling pins follow the live chain: `zuraffa_mutation_gate ^0.20.5`, `zuraffa_ci ^1.5.15`, `zuraffa_mutation_test ^2.0.13`; `build.yaml` disables zorphy 5.0.0 grouped-part emission (`grouped_part_threshold: 0`) to keep the single colocated part shape.
+
 ## 8.0.0-dev.75
 
 ### Change

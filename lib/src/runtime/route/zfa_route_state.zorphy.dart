@@ -362,7 +362,7 @@ final class ZfaRouteState
     if (_profileId != null) {
       map['profileId'] = _profileId;
     }
-    map['ingress'] = this.ingress.name;
+    map['ingress'] = EnumName(this.ingress).name;
     final _sourceUri = this.sourceUri;
     if (_sourceUri != null) {
       map['sourceUri'] = _sourceUri;
@@ -550,6 +550,32 @@ class ZfaRouteStateMockData {
 
   static List<ZfaRouteState> list({int count = 10}) {
     return List<ZfaRouteState>.generate(count, (index) => single(seed: index));
+  }
+}
+
+class ZfaRouteStateWireFixtures {
+  ZfaRouteStateWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaRouteStateMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('location'));
+    maps.add(Map<String, Object?>.of(base)..['location'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('path'));
+    maps.add(Map<String, Object?>.of(base)..['path'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('matchedLocation'));
+    maps.add(Map<String, Object?>.of(base)..['matchedLocation'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['pathParameters'] = 'not-a-map');
+    maps.add(Map<String, Object?>.of(base)..['queryParameters'] = 'not-a-map');
+    maps.add(Map<String, Object?>.of(base)..['windowId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['tabId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['profileId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['sourceUri'] = 12345);
+    return maps;
   }
 }
 
@@ -902,60 +928,142 @@ final class _ZfaRouteStateDescriptor
     implements ZorphyValueDescriptor<ZfaRouteState> {
   const _ZfaRouteStateDescriptor._();
 
+  static final List<ZorphyDescriptorField<ZfaRouteState, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ZfaRouteState, Object?>(
+      'location',
+      (entity) => entity.location,
+      (entity, value) => entity.copyWith(location: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaRouteState, Object?>(
+      'path',
+      (entity) => entity.path,
+      (entity, value) => entity.copyWith(path: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaRouteState, Object?>(
+      'matchedLocation',
+      (entity) => entity.matchedLocation,
+      (entity, value) => entity.copyWith(matchedLocation: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaRouteState, Object?>(
+      'pathParameters',
+      (entity) => entity.pathParameters,
+      (entity, value) =>
+          entity.copyWith(pathParameters: value as Map<String, String>),
+    )),
+    (ZorphyDescriptorField<ZfaRouteState, Object?>(
+      'queryParameters',
+      (entity) => entity.queryParameters,
+      (entity, value) =>
+          entity.copyWith(queryParameters: value as Map<String, String>),
+    )),
+    (ZorphyDescriptorField<ZfaRouteState, Object?>(
+      'windowId',
+      (entity) => entity.windowId,
+      (entity, value) => entity.copyWith(windowId: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaRouteState, Object?>(
+      'tabId',
+      (entity) => entity.tabId,
+      (entity, value) => entity.copyWith(tabId: value as String?),
+    )),
+    (ZorphyDescriptorField<ZfaRouteState, Object?>(
+      'profileId',
+      (entity) => entity.profileId,
+      (entity, value) => entity.copyWith(profileId: value as String?),
+    )),
+    (ZorphyDescriptorField<ZfaRouteState, Object?>(
+      'ingress',
+      (entity) => entity.ingress,
+      (entity, value) => entity.copyWith(ingress: value as ZfaRouteIngress),
+    )),
+    (ZorphyDescriptorField<ZfaRouteState, Object?>(
+      'sourceUri',
+      (entity) => entity.sourceUri,
+      (entity, value) => entity.copyWith(sourceUri: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ZfaRouteState.locationPointer,
+    ZfaRouteState.pathPointer,
+    ZfaRouteState.matchedLocationPointer,
+    ZfaRouteState.pathParametersPointer,
+    ZfaRouteState.queryParametersPointer,
+    ZfaRouteState.windowIdPointer,
+    ZfaRouteState.tabIdPointer,
+    ZfaRouteState.profileIdPointer,
+    ZfaRouteState.ingressPointer,
+    ZfaRouteState.sourceUriPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ZfaRouteState.locationPointer,
+    ZfaRouteState.pathPointer,
+    ZfaRouteState.matchedLocationPointer,
+    ZfaRouteState.pathParametersPointer,
+    ZfaRouteState.queryParametersPointer,
+    ZfaRouteState.windowIdPointer,
+    ZfaRouteState.tabIdPointer,
+    ZfaRouteState.profileIdPointer,
+    ZfaRouteState.ingressPointer,
+    ZfaRouteState.sourceUriPointer,
+  ];
+
   String get typeName {
     return 'ZfaRouteState';
   }
 
-  List<Field<ZfaRouteState, Object?>> get fields {
+  List<ZorphyDescriptorField<ZfaRouteState, Object?>> get fields {
     return [
-      Field<ZfaRouteState, Object?>(
+      ZorphyDescriptorField<ZfaRouteState, Object?>(
         'location',
         (entity) => entity.location,
         (entity, value) => entity.copyWith(location: value as String),
       ),
-      Field<ZfaRouteState, Object?>(
+      ZorphyDescriptorField<ZfaRouteState, Object?>(
         'path',
         (entity) => entity.path,
         (entity, value) => entity.copyWith(path: value as String),
       ),
-      Field<ZfaRouteState, Object?>(
+      ZorphyDescriptorField<ZfaRouteState, Object?>(
         'matchedLocation',
         (entity) => entity.matchedLocation,
         (entity, value) => entity.copyWith(matchedLocation: value as String),
       ),
-      Field<ZfaRouteState, Object?>(
+      ZorphyDescriptorField<ZfaRouteState, Object?>(
         'pathParameters',
         (entity) => entity.pathParameters,
         (entity, value) =>
             entity.copyWith(pathParameters: value as Map<String, String>),
       ),
-      Field<ZfaRouteState, Object?>(
+      ZorphyDescriptorField<ZfaRouteState, Object?>(
         'queryParameters',
         (entity) => entity.queryParameters,
         (entity, value) =>
             entity.copyWith(queryParameters: value as Map<String, String>),
       ),
-      Field<ZfaRouteState, Object?>(
+      ZorphyDescriptorField<ZfaRouteState, Object?>(
         'windowId',
         (entity) => entity.windowId,
         (entity, value) => entity.copyWith(windowId: value as String),
       ),
-      Field<ZfaRouteState, Object?>(
+      ZorphyDescriptorField<ZfaRouteState, Object?>(
         'tabId',
         (entity) => entity.tabId,
         (entity, value) => entity.copyWith(tabId: value as String?),
       ),
-      Field<ZfaRouteState, Object?>(
+      ZorphyDescriptorField<ZfaRouteState, Object?>(
         'profileId',
         (entity) => entity.profileId,
         (entity, value) => entity.copyWith(profileId: value as String?),
       ),
-      Field<ZfaRouteState, Object?>(
+      ZorphyDescriptorField<ZfaRouteState, Object?>(
         'ingress',
         (entity) => entity.ingress,
         (entity, value) => entity.copyWith(ingress: value as ZfaRouteIngress),
       ),
-      Field<ZfaRouteState, Object?>(
+      ZorphyDescriptorField<ZfaRouteState, Object?>(
         'sourceUri',
         (entity) => entity.sourceUri,
         (entity, value) => entity.copyWith(sourceUri: value as String?),
@@ -974,12 +1082,26 @@ final class _ZfaRouteStateDescriptor
     return ZfaRouteState.fromWire(raw, mode: mode);
   }
 
-  Field<ZfaRouteState, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ZfaRouteState, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaRouteState, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

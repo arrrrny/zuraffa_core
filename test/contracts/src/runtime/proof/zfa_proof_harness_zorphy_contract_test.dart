@@ -175,19 +175,117 @@ void main() {
     });
   });
   group('ZfaProofReport generated contract', () {
+    test('round-trips, compares structurally, and renders every field', () {
+      final baseline = ZfaProofReport.fromTrusted(
+        mutants: <ZfaMutantRow>[
+          ZfaMutantRow.fromTrusted(
+            id: 'id-alpha-2',
+            description: 'description-alpha-3',
+            killed: true,
+          ),
+        ],
+      );
+      final clone = ZfaProofReport.fromTrusted(
+        mutants: <ZfaMutantRow>[
+          ZfaMutantRow.fromTrusted(
+            id: 'id-alpha-2',
+            description: 'description-alpha-3',
+            killed: true,
+          ),
+        ],
+      );
+      expect(baseline, equals(clone));
+      expect(clone, equals(baseline));
+      expect(baseline.hashCode, equals(clone.hashCode));
+      expect(baseline, isNot(equals(Object())));
+      expect(baseline.copyWith(), equals(baseline));
+      final wire = baseline.toWire();
+      final decoded = ZfaProofReport.fromWire(Map<String, Object?>.of(wire));
+      expect(decoded.isOk, isTrue);
+      expect(decoded.valueOrNull, equals(baseline));
+      expect(decoded.getOrThrow().hashCode, equals(baseline.hashCode));
+      final trusted = ZfaProofReport.fromTrusted(
+        mutants: <ZfaMutantRow>[
+          ZfaMutantRow.fromTrusted(
+            id: 'id-alpha-2',
+            description: 'description-alpha-3',
+            killed: true,
+          ),
+        ],
+      );
+      expect(trusted, isA<ZfaProofReport>());
+      final rendered = baseline.toString();
+      expect(rendered, contains('ZfaProofReport'));
+      expect(rendered, contains('mutants'));
+    });
     test('resolves every declared JSON pointer', () {
       final lensMutants = ZfaProofReport.resolvePath('/mutants');
       expect(lensMutants, isNotNull);
       expect(lensMutants!.path, equals('/mutants'));
     });
-    test('rejects a wire missing a required field', () {
-      final emptyWire = <String, Object?>{};
-      final emptyResultWire = Map<String, Object?>.of(emptyWire);
-      final emptyResult = ZfaProofReport.fromWire(emptyResultWire);
-      expect(emptyResult.isOk, isFalse);
-      expect(emptyResult, isA<BoundaryErr<ZfaProofReport>>());
+    test('isolates every field in ==, hashCode and copyWith', () {
+      final baseline = ZfaProofReport.fromTrusted(
+        mutants: <ZfaMutantRow>[
+          ZfaMutantRow.fromTrusted(
+            id: 'id-alpha-2',
+            description: 'description-alpha-3',
+            killed: true,
+          ),
+        ],
+      );
+      final updated0 = baseline.copyWith(
+        mutants: <ZfaMutantRow>[
+          ZfaMutantRow.fromTrusted(
+            id: 'id-alpha-2',
+            description: 'description-alpha-3',
+            killed: true,
+          ),
+          ZfaMutantRow.fromTrusted(
+            id: 'id-beta-5',
+            description: 'description-beta-6',
+            killed: false,
+          ),
+        ],
+      );
       expect(
-        (emptyResult as BoundaryErr<ZfaProofReport>).violations.any(
+        updated0.mutants,
+        equals(<ZfaMutantRow>[
+          ZfaMutantRow.fromTrusted(
+            id: 'id-alpha-2',
+            description: 'description-alpha-3',
+            killed: true,
+          ),
+          ZfaMutantRow.fromTrusted(
+            id: 'id-beta-5',
+            description: 'description-beta-6',
+            killed: false,
+          ),
+        ]),
+      );
+      expect(updated0, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated0)));
+      expect(updated0 != baseline, isTrue);
+      expect(baseline != updated0, isTrue);
+      expect(updated0.hashCode, isNot(equals(baseline.hashCode)));
+    });
+    test('names the offending pointer on a bad wire field', () {
+      final baseline = ZfaProofReport.fromTrusted(
+        mutants: <ZfaMutantRow>[
+          ZfaMutantRow.fromTrusted(
+            id: 'id-alpha-2',
+            description: 'description-alpha-3',
+            killed: true,
+          ),
+        ],
+      );
+      final validWire = baseline.toWire();
+      final bad0Wire = Map<String, Object?>.of(validWire);
+      bad0Wire['mutants'] = Object();
+      final bad0 = ZfaProofReport.fromWire(bad0Wire);
+      expect(bad0.isOk, isFalse);
+      expect(bad0, isA<BoundaryErr<ZfaProofReport>>());
+      expect(
+        (bad0 as BoundaryErr<ZfaProofReport>).violations.any(
           (FieldViolation v) =>
               v.path == '/mutants' &&
               v.expected.isNotEmpty &&
@@ -195,7 +293,40 @@ void main() {
         ),
         isTrue,
       );
-      expect(() => emptyResult.getOrThrow(), throwsStateError);
+      expect(() => bad0.getOrThrow(), throwsStateError);
+    });
+    test('describes every field with its own wire key and pointer', () {
+      expect(ZfaProofReportFields.mutants.name, equals('mutants'));
+      expect(ZfaProofReportFields.mutants.jsonKey, equals('mutants'));
+      expect(ZfaProofReportFields.mutants.pointer, equals('/mutants'));
+      expect(ZfaProofReportFields.all.length, 1);
+      expect(ZfaProofReportFields.all.first.name, equals('mutants'));
+      expect(
+        ZfaProofReportFields.all.map((f) => f.name).toSet(),
+        equals(<String>{'mutants'}),
+      );
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = ZfaProofReportMockData.single(seed: 3);
+      expect(seededOnce, equals(ZfaProofReportMockData.single(seed: 3)));
+      final seededList = ZfaProofReportMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(ZfaProofReportMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(ZfaProofReportMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(ZfaProofReportMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(ZfaProofReportMockData.single(seed: 3)),
+      );
     });
   });
 }

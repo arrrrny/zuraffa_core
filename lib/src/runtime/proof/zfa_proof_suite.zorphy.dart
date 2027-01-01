@@ -344,6 +344,28 @@ class ZfaProofSuiteReportMockData {
   }
 }
 
+class ZfaProofSuiteReportWireFixtures {
+  ZfaProofSuiteReportWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaProofSuiteReportMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('flows'));
+    maps.add(Map<String, Object?>.of(base)..['flows'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('totalMutants'));
+    maps.add(Map<String, Object?>.of(base)..['totalMutants'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('survivingIds'));
+    maps.add(Map<String, Object?>.of(base)..['survivingIds'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('emptyFlows'));
+    maps.add(Map<String, Object?>.of(base)..['emptyFlows'] = 'not-a-list');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -542,28 +564,66 @@ final class _ZfaProofSuiteReportDescriptor
     implements ZorphyValueDescriptor<ZfaProofSuiteReport> {
   const _ZfaProofSuiteReportDescriptor._();
 
+  static final List<ZorphyDescriptorField<ZfaProofSuiteReport, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ZfaProofSuiteReport, Object?>(
+      'flows',
+      (entity) => entity.flows,
+      (entity, value) => entity.copyWith(flows: value as List<String>),
+    )),
+    (ZorphyDescriptorField<ZfaProofSuiteReport, Object?>(
+      'totalMutants',
+      (entity) => entity.totalMutants,
+      (entity, value) => entity.copyWith(totalMutants: value as int),
+    )),
+    (ZorphyDescriptorField<ZfaProofSuiteReport, Object?>(
+      'survivingIds',
+      (entity) => entity.survivingIds,
+      (entity, value) => entity.copyWith(survivingIds: value as List<String>),
+    )),
+    (ZorphyDescriptorField<ZfaProofSuiteReport, Object?>(
+      'emptyFlows',
+      (entity) => entity.emptyFlows,
+      (entity, value) => entity.copyWith(emptyFlows: value as List<String>),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ZfaProofSuiteReport.flowsPointer,
+    ZfaProofSuiteReport.totalMutantsPointer,
+    ZfaProofSuiteReport.survivingIdsPointer,
+    ZfaProofSuiteReport.emptyFlowsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ZfaProofSuiteReport.flowsPointer,
+    ZfaProofSuiteReport.totalMutantsPointer,
+    ZfaProofSuiteReport.survivingIdsPointer,
+    ZfaProofSuiteReport.emptyFlowsPointer,
+  ];
+
   String get typeName {
     return 'ZfaProofSuiteReport';
   }
 
-  List<Field<ZfaProofSuiteReport, Object?>> get fields {
+  List<ZorphyDescriptorField<ZfaProofSuiteReport, Object?>> get fields {
     return [
-      Field<ZfaProofSuiteReport, Object?>(
+      ZorphyDescriptorField<ZfaProofSuiteReport, Object?>(
         'flows',
         (entity) => entity.flows,
         (entity, value) => entity.copyWith(flows: value as List<String>),
       ),
-      Field<ZfaProofSuiteReport, Object?>(
+      ZorphyDescriptorField<ZfaProofSuiteReport, Object?>(
         'totalMutants',
         (entity) => entity.totalMutants,
         (entity, value) => entity.copyWith(totalMutants: value as int),
       ),
-      Field<ZfaProofSuiteReport, Object?>(
+      ZorphyDescriptorField<ZfaProofSuiteReport, Object?>(
         'survivingIds',
         (entity) => entity.survivingIds,
         (entity, value) => entity.copyWith(survivingIds: value as List<String>),
       ),
-      Field<ZfaProofSuiteReport, Object?>(
+      ZorphyDescriptorField<ZfaProofSuiteReport, Object?>(
         'emptyFlows',
         (entity) => entity.emptyFlows,
         (entity, value) => entity.copyWith(emptyFlows: value as List<String>),
@@ -582,12 +642,25 @@ final class _ZfaProofSuiteReportDescriptor
     return ZfaProofSuiteReport.fromWire(raw, mode: mode);
   }
 
-  Field<ZfaProofSuiteReport, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ZfaProofSuiteReport, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaProofSuiteReport, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

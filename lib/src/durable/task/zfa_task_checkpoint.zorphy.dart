@@ -431,7 +431,7 @@ final class ZfaTaskRecord
     map['taskId'] = this.taskId;
     map['taskName'] = this.taskName;
     map['taskVersion'] = this.taskVersion;
-    map['status'] = this.status.name;
+    map['status'] = EnumName(this.status).name;
     map['initialWireInput'] = this.initialWireInput;
     map['ownerId'] = this.ownerId;
     map['leaseExpiresAtMillis'] = this.leaseExpiresAtMillis;
@@ -678,6 +678,44 @@ class ZfaTaskRecordMockData {
 
   static List<ZfaTaskRecord> list({int count = 10}) {
     return List<ZfaTaskRecord>.generate(count, (index) => single(seed: index));
+  }
+}
+
+class ZfaTaskRecordWireFixtures {
+  ZfaTaskRecordWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaTaskRecordMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('taskId'));
+    maps.add(Map<String, Object?>.of(base)..['taskId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('taskName'));
+    maps.add(Map<String, Object?>.of(base)..['taskName'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('taskVersion'));
+    maps.add(Map<String, Object?>.of(base)..['taskVersion'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('status'));
+    maps.add(Map<String, Object?>.of(base)..remove('initialWireInput'));
+    maps.add(Map<String, Object?>.of(base)..['initialWireInput'] = 'not-a-map');
+    maps.add(Map<String, Object?>.of(base)..remove('ownerId'));
+    maps.add(Map<String, Object?>.of(base)..['ownerId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('leaseExpiresAtMillis'));
+    maps.add(
+      Map<String, Object?>.of(base)..['leaseExpiresAtMillis'] = 'not-an-int',
+    );
+    maps.add(Map<String, Object?>.of(base)..['parentId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['childKey'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['attemptCount'] = 'not-an-int');
+    maps.add(
+      Map<String, Object?>.of(base)..['nextAttemptAtMillis'] = 'not-an-int',
+    );
+    maps.add(Map<String, Object?>.of(base)..['lastFailure'] = 'not-a-map');
+    maps.add(Map<String, Object?>.of(base)..['createdAtMillis'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..['updatedAtMillis'] = 'not-an-int');
+    return maps;
   }
 }
 
@@ -992,7 +1030,7 @@ final class ZfaTaskCheckpoint
     map['taskVersion'] = this.taskVersion;
     map['phaseName'] = this.phaseName;
     map['phaseIndex'] = this.phaseIndex;
-    map['status'] = this.status.name;
+    map['status'] = EnumName(this.status).name;
     map['wireInput'] = this.wireInput;
     final _wireOutput = this.wireOutput;
     if (_wireOutput != null) {
@@ -1161,6 +1199,35 @@ class ZfaTaskCheckpointMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class ZfaTaskCheckpointWireFixtures {
+  ZfaTaskCheckpointWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaTaskCheckpointMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('taskId'));
+    maps.add(Map<String, Object?>.of(base)..['taskId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('taskName'));
+    maps.add(Map<String, Object?>.of(base)..['taskName'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('taskVersion'));
+    maps.add(Map<String, Object?>.of(base)..['taskVersion'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('phaseName'));
+    maps.add(Map<String, Object?>.of(base)..['phaseName'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('phaseIndex'));
+    maps.add(Map<String, Object?>.of(base)..['phaseIndex'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('status'));
+    maps.add(Map<String, Object?>.of(base)..remove('wireInput'));
+    maps.add(Map<String, Object?>.of(base)..['wireInput'] = 'not-a-map');
+    maps.add(Map<String, Object?>.of(base)..['wireOutput'] = 'not-a-map');
+    maps.add(Map<String, Object?>.of(base)..['traceId'] = 12345);
+    return maps;
   }
 }
 
@@ -1917,80 +1984,190 @@ final class _ZfaTaskRecordDescriptor
     implements ZorphyValueDescriptor<ZfaTaskRecord> {
   const _ZfaTaskRecordDescriptor._();
 
+  static final List<ZorphyDescriptorField<ZfaTaskRecord, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ZfaTaskRecord, Object?>(
+      'taskId',
+      (entity) => entity.taskId,
+      (entity, value) => entity.copyWith(taskId: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaTaskRecord, Object?>(
+      'taskName',
+      (entity) => entity.taskName,
+      (entity, value) => entity.copyWith(taskName: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaTaskRecord, Object?>(
+      'taskVersion',
+      (entity) => entity.taskVersion,
+      (entity, value) => entity.copyWith(taskVersion: value as int),
+    )),
+    (ZorphyDescriptorField<ZfaTaskRecord, Object?>(
+      'status',
+      (entity) => entity.status,
+      (entity, value) => entity.copyWith(status: value as ZfaTaskStatus),
+    )),
+    (ZorphyDescriptorField<ZfaTaskRecord, Object?>(
+      'initialWireInput',
+      (entity) => entity.initialWireInput,
+      (entity, value) =>
+          entity.copyWith(initialWireInput: value as Map<String, Object?>),
+    )),
+    (ZorphyDescriptorField<ZfaTaskRecord, Object?>(
+      'ownerId',
+      (entity) => entity.ownerId,
+      (entity, value) => entity.copyWith(ownerId: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaTaskRecord, Object?>(
+      'leaseExpiresAtMillis',
+      (entity) => entity.leaseExpiresAtMillis,
+      (entity, value) => entity.copyWith(leaseExpiresAtMillis: value as int),
+    )),
+    (ZorphyDescriptorField<ZfaTaskRecord, Object?>(
+      'parentId',
+      (entity) => entity.parentId,
+      (entity, value) => entity.copyWith(parentId: value as String?),
+    )),
+    (ZorphyDescriptorField<ZfaTaskRecord, Object?>(
+      'childKey',
+      (entity) => entity.childKey,
+      (entity, value) => entity.copyWith(childKey: value as String?),
+    )),
+    (ZorphyDescriptorField<ZfaTaskRecord, Object?>(
+      'attemptCount',
+      (entity) => entity.attemptCount,
+      (entity, value) => entity.copyWith(attemptCount: value as int),
+    )),
+    (ZorphyDescriptorField<ZfaTaskRecord, Object?>(
+      'nextAttemptAtMillis',
+      (entity) => entity.nextAttemptAtMillis,
+      (entity, value) => entity.copyWith(nextAttemptAtMillis: value as int?),
+    )),
+    (ZorphyDescriptorField<ZfaTaskRecord, Object?>(
+      'lastFailure',
+      (entity) => entity.lastFailure,
+      (entity, value) =>
+          entity.copyWith(lastFailure: value as Map<String, Object?>?),
+    )),
+    (ZorphyDescriptorField<ZfaTaskRecord, Object?>(
+      'createdAtMillis',
+      (entity) => entity.createdAtMillis,
+      (entity, value) => entity.copyWith(createdAtMillis: value as int),
+    )),
+    (ZorphyDescriptorField<ZfaTaskRecord, Object?>(
+      'updatedAtMillis',
+      (entity) => entity.updatedAtMillis,
+      (entity, value) => entity.copyWith(updatedAtMillis: value as int),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ZfaTaskRecord.taskIdPointer,
+    ZfaTaskRecord.taskNamePointer,
+    ZfaTaskRecord.taskVersionPointer,
+    ZfaTaskRecord.statusPointer,
+    ZfaTaskRecord.initialWireInputPointer,
+    ZfaTaskRecord.ownerIdPointer,
+    ZfaTaskRecord.leaseExpiresAtMillisPointer,
+    ZfaTaskRecord.parentIdPointer,
+    ZfaTaskRecord.childKeyPointer,
+    ZfaTaskRecord.attemptCountPointer,
+    ZfaTaskRecord.nextAttemptAtMillisPointer,
+    ZfaTaskRecord.lastFailurePointer,
+    ZfaTaskRecord.createdAtMillisPointer,
+    ZfaTaskRecord.updatedAtMillisPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ZfaTaskRecord.taskIdPointer,
+    ZfaTaskRecord.taskNamePointer,
+    ZfaTaskRecord.taskVersionPointer,
+    ZfaTaskRecord.statusPointer,
+    ZfaTaskRecord.initialWireInputPointer,
+    ZfaTaskRecord.ownerIdPointer,
+    ZfaTaskRecord.leaseExpiresAtMillisPointer,
+    ZfaTaskRecord.parentIdPointer,
+    ZfaTaskRecord.childKeyPointer,
+    ZfaTaskRecord.attemptCountPointer,
+    ZfaTaskRecord.nextAttemptAtMillisPointer,
+    ZfaTaskRecord.lastFailurePointer,
+    ZfaTaskRecord.createdAtMillisPointer,
+    ZfaTaskRecord.updatedAtMillisPointer,
+  ];
+
   String get typeName {
     return 'ZfaTaskRecord';
   }
 
-  List<Field<ZfaTaskRecord, Object?>> get fields {
+  List<ZorphyDescriptorField<ZfaTaskRecord, Object?>> get fields {
     return [
-      Field<ZfaTaskRecord, Object?>(
+      ZorphyDescriptorField<ZfaTaskRecord, Object?>(
         'taskId',
         (entity) => entity.taskId,
         (entity, value) => entity.copyWith(taskId: value as String),
       ),
-      Field<ZfaTaskRecord, Object?>(
+      ZorphyDescriptorField<ZfaTaskRecord, Object?>(
         'taskName',
         (entity) => entity.taskName,
         (entity, value) => entity.copyWith(taskName: value as String),
       ),
-      Field<ZfaTaskRecord, Object?>(
+      ZorphyDescriptorField<ZfaTaskRecord, Object?>(
         'taskVersion',
         (entity) => entity.taskVersion,
         (entity, value) => entity.copyWith(taskVersion: value as int),
       ),
-      Field<ZfaTaskRecord, Object?>(
+      ZorphyDescriptorField<ZfaTaskRecord, Object?>(
         'status',
         (entity) => entity.status,
         (entity, value) => entity.copyWith(status: value as ZfaTaskStatus),
       ),
-      Field<ZfaTaskRecord, Object?>(
+      ZorphyDescriptorField<ZfaTaskRecord, Object?>(
         'initialWireInput',
         (entity) => entity.initialWireInput,
         (entity, value) =>
             entity.copyWith(initialWireInput: value as Map<String, Object?>),
       ),
-      Field<ZfaTaskRecord, Object?>(
+      ZorphyDescriptorField<ZfaTaskRecord, Object?>(
         'ownerId',
         (entity) => entity.ownerId,
         (entity, value) => entity.copyWith(ownerId: value as String),
       ),
-      Field<ZfaTaskRecord, Object?>(
+      ZorphyDescriptorField<ZfaTaskRecord, Object?>(
         'leaseExpiresAtMillis',
         (entity) => entity.leaseExpiresAtMillis,
         (entity, value) => entity.copyWith(leaseExpiresAtMillis: value as int),
       ),
-      Field<ZfaTaskRecord, Object?>(
+      ZorphyDescriptorField<ZfaTaskRecord, Object?>(
         'parentId',
         (entity) => entity.parentId,
         (entity, value) => entity.copyWith(parentId: value as String?),
       ),
-      Field<ZfaTaskRecord, Object?>(
+      ZorphyDescriptorField<ZfaTaskRecord, Object?>(
         'childKey',
         (entity) => entity.childKey,
         (entity, value) => entity.copyWith(childKey: value as String?),
       ),
-      Field<ZfaTaskRecord, Object?>(
+      ZorphyDescriptorField<ZfaTaskRecord, Object?>(
         'attemptCount',
         (entity) => entity.attemptCount,
         (entity, value) => entity.copyWith(attemptCount: value as int),
       ),
-      Field<ZfaTaskRecord, Object?>(
+      ZorphyDescriptorField<ZfaTaskRecord, Object?>(
         'nextAttemptAtMillis',
         (entity) => entity.nextAttemptAtMillis,
         (entity, value) => entity.copyWith(nextAttemptAtMillis: value as int?),
       ),
-      Field<ZfaTaskRecord, Object?>(
+      ZorphyDescriptorField<ZfaTaskRecord, Object?>(
         'lastFailure',
         (entity) => entity.lastFailure,
         (entity, value) =>
             entity.copyWith(lastFailure: value as Map<String, Object?>?),
       ),
-      Field<ZfaTaskRecord, Object?>(
+      ZorphyDescriptorField<ZfaTaskRecord, Object?>(
         'createdAtMillis',
         (entity) => entity.createdAtMillis,
         (entity, value) => entity.copyWith(createdAtMillis: value as int),
       ),
-      Field<ZfaTaskRecord, Object?>(
+      ZorphyDescriptorField<ZfaTaskRecord, Object?>(
         'updatedAtMillis',
         (entity) => entity.updatedAtMillis,
         (entity, value) => entity.copyWith(updatedAtMillis: value as int),
@@ -2009,12 +2186,26 @@ final class _ZfaTaskRecordDescriptor
     return ZfaTaskRecord.fromWire(raw, mode: mode);
   }
 
-  Field<ZfaTaskRecord, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ZfaTaskRecord, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaTaskRecord, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -2025,56 +2216,131 @@ final class _ZfaTaskCheckpointDescriptor
     implements ZorphyValueDescriptor<ZfaTaskCheckpoint> {
   const _ZfaTaskCheckpointDescriptor._();
 
+  static final List<ZorphyDescriptorField<ZfaTaskCheckpoint, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ZfaTaskCheckpoint, Object?>(
+      'taskId',
+      (entity) => entity.taskId,
+      (entity, value) => entity.copyWith(taskId: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaTaskCheckpoint, Object?>(
+      'taskName',
+      (entity) => entity.taskName,
+      (entity, value) => entity.copyWith(taskName: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaTaskCheckpoint, Object?>(
+      'taskVersion',
+      (entity) => entity.taskVersion,
+      (entity, value) => entity.copyWith(taskVersion: value as int),
+    )),
+    (ZorphyDescriptorField<ZfaTaskCheckpoint, Object?>(
+      'phaseName',
+      (entity) => entity.phaseName,
+      (entity, value) => entity.copyWith(phaseName: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaTaskCheckpoint, Object?>(
+      'phaseIndex',
+      (entity) => entity.phaseIndex,
+      (entity, value) => entity.copyWith(phaseIndex: value as int),
+    )),
+    (ZorphyDescriptorField<ZfaTaskCheckpoint, Object?>(
+      'status',
+      (entity) => entity.status,
+      (entity, value) => entity.copyWith(status: value as ZfaCheckpointStatus),
+    )),
+    (ZorphyDescriptorField<ZfaTaskCheckpoint, Object?>(
+      'wireInput',
+      (entity) => entity.wireInput,
+      (entity, value) =>
+          entity.copyWith(wireInput: value as Map<String, Object?>),
+    )),
+    (ZorphyDescriptorField<ZfaTaskCheckpoint, Object?>(
+      'wireOutput',
+      (entity) => entity.wireOutput,
+      (entity, value) =>
+          entity.copyWith(wireOutput: value as Map<String, Object?>?),
+    )),
+    (ZorphyDescriptorField<ZfaTaskCheckpoint, Object?>(
+      'traceId',
+      (entity) => entity.traceId,
+      (entity, value) => entity.copyWith(traceId: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ZfaTaskCheckpoint.taskIdPointer,
+    ZfaTaskCheckpoint.taskNamePointer,
+    ZfaTaskCheckpoint.taskVersionPointer,
+    ZfaTaskCheckpoint.phaseNamePointer,
+    ZfaTaskCheckpoint.phaseIndexPointer,
+    ZfaTaskCheckpoint.statusPointer,
+    ZfaTaskCheckpoint.wireInputPointer,
+    ZfaTaskCheckpoint.wireOutputPointer,
+    ZfaTaskCheckpoint.traceIdPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ZfaTaskCheckpoint.taskIdPointer,
+    ZfaTaskCheckpoint.taskNamePointer,
+    ZfaTaskCheckpoint.taskVersionPointer,
+    ZfaTaskCheckpoint.phaseNamePointer,
+    ZfaTaskCheckpoint.phaseIndexPointer,
+    ZfaTaskCheckpoint.statusPointer,
+    ZfaTaskCheckpoint.wireInputPointer,
+    ZfaTaskCheckpoint.wireOutputPointer,
+    ZfaTaskCheckpoint.traceIdPointer,
+  ];
+
   String get typeName {
     return 'ZfaTaskCheckpoint';
   }
 
-  List<Field<ZfaTaskCheckpoint, Object?>> get fields {
+  List<ZorphyDescriptorField<ZfaTaskCheckpoint, Object?>> get fields {
     return [
-      Field<ZfaTaskCheckpoint, Object?>(
+      ZorphyDescriptorField<ZfaTaskCheckpoint, Object?>(
         'taskId',
         (entity) => entity.taskId,
         (entity, value) => entity.copyWith(taskId: value as String),
       ),
-      Field<ZfaTaskCheckpoint, Object?>(
+      ZorphyDescriptorField<ZfaTaskCheckpoint, Object?>(
         'taskName',
         (entity) => entity.taskName,
         (entity, value) => entity.copyWith(taskName: value as String),
       ),
-      Field<ZfaTaskCheckpoint, Object?>(
+      ZorphyDescriptorField<ZfaTaskCheckpoint, Object?>(
         'taskVersion',
         (entity) => entity.taskVersion,
         (entity, value) => entity.copyWith(taskVersion: value as int),
       ),
-      Field<ZfaTaskCheckpoint, Object?>(
+      ZorphyDescriptorField<ZfaTaskCheckpoint, Object?>(
         'phaseName',
         (entity) => entity.phaseName,
         (entity, value) => entity.copyWith(phaseName: value as String),
       ),
-      Field<ZfaTaskCheckpoint, Object?>(
+      ZorphyDescriptorField<ZfaTaskCheckpoint, Object?>(
         'phaseIndex',
         (entity) => entity.phaseIndex,
         (entity, value) => entity.copyWith(phaseIndex: value as int),
       ),
-      Field<ZfaTaskCheckpoint, Object?>(
+      ZorphyDescriptorField<ZfaTaskCheckpoint, Object?>(
         'status',
         (entity) => entity.status,
         (entity, value) =>
             entity.copyWith(status: value as ZfaCheckpointStatus),
       ),
-      Field<ZfaTaskCheckpoint, Object?>(
+      ZorphyDescriptorField<ZfaTaskCheckpoint, Object?>(
         'wireInput',
         (entity) => entity.wireInput,
         (entity, value) =>
             entity.copyWith(wireInput: value as Map<String, Object?>),
       ),
-      Field<ZfaTaskCheckpoint, Object?>(
+      ZorphyDescriptorField<ZfaTaskCheckpoint, Object?>(
         'wireOutput',
         (entity) => entity.wireOutput,
         (entity, value) =>
             entity.copyWith(wireOutput: value as Map<String, Object?>?),
       ),
-      Field<ZfaTaskCheckpoint, Object?>(
+      ZorphyDescriptorField<ZfaTaskCheckpoint, Object?>(
         'traceId',
         (entity) => entity.traceId,
         (entity, value) => entity.copyWith(traceId: value as String?),
@@ -2093,12 +2359,25 @@ final class _ZfaTaskCheckpointDescriptor
     return ZfaTaskCheckpoint.fromWire(raw, mode: mode);
   }
 
-  Field<ZfaTaskCheckpoint, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ZfaTaskCheckpoint, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaTaskCheckpoint, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

@@ -256,7 +256,7 @@ final class ZfaFlightRecord
     }
     final map = <String, Object?>{};
     map['sequence'] = this.sequence;
-    map['kind'] = this.kind.name;
+    map['kind'] = EnumName(this.kind).name;
     map['timestamp'] = this.timestamp.toIso8601String();
     map['traceId'] = this.traceId;
     final _spanId = this.spanId;
@@ -398,6 +398,32 @@ class ZfaFlightRecordMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class ZfaFlightRecordWireFixtures {
+  ZfaFlightRecordWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaFlightRecordMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('sequence'));
+    maps.add(Map<String, Object?>.of(base)..['sequence'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('kind'));
+    maps.add(Map<String, Object?>.of(base)..remove('timestamp'));
+    maps.add(Map<String, Object?>.of(base)..['timestamp'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('traceId'));
+    maps.add(Map<String, Object?>.of(base)..['traceId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['spanId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('data'));
+    maps.add(Map<String, Object?>.of(base)..['data'] = 'not-a-map');
+    return maps;
   }
 }
 
@@ -689,43 +715,102 @@ final class _ZfaFlightRecordDescriptor
     implements ZorphyValueDescriptor<ZfaFlightRecord> {
   const _ZfaFlightRecordDescriptor._();
 
+  static final List<ZorphyDescriptorField<ZfaFlightRecord, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ZfaFlightRecord, Object?>(
+      'sequence',
+      (entity) => entity.sequence,
+      (entity, value) => entity.copyWith(sequence: value as int),
+    )),
+    (ZorphyDescriptorField<ZfaFlightRecord, Object?>(
+      'kind',
+      (entity) => entity.kind,
+      (entity, value) => entity.copyWith(kind: value as ZfaFlightRecordKind),
+    )),
+    (ZorphyDescriptorField<ZfaFlightRecord, Object?>(
+      'timestamp',
+      (entity) => entity.timestamp,
+      (entity, value) => entity.copyWith(timestamp: value as DateTime),
+    )),
+    (ZorphyDescriptorField<ZfaFlightRecord, Object?>(
+      'traceId',
+      (entity) => entity.traceId,
+      (entity, value) => entity.copyWith(traceId: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaFlightRecord, Object?>(
+      'spanId',
+      (entity) => entity.spanId,
+      (entity, value) => entity.copyWith(spanId: value as String?),
+    )),
+    (ZorphyDescriptorField<ZfaFlightRecord, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaFlightRecord, Object?>(
+      'data',
+      (entity) => entity.data,
+      (entity, value) => entity.copyWith(data: value as Map<String, Object?>),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ZfaFlightRecord.sequencePointer,
+    ZfaFlightRecord.kindPointer,
+    ZfaFlightRecord.timestampPointer,
+    ZfaFlightRecord.traceIdPointer,
+    ZfaFlightRecord.spanIdPointer,
+    ZfaFlightRecord.namePointer,
+    ZfaFlightRecord.dataPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ZfaFlightRecord.sequencePointer,
+    ZfaFlightRecord.kindPointer,
+    ZfaFlightRecord.timestampPointer,
+    ZfaFlightRecord.traceIdPointer,
+    ZfaFlightRecord.spanIdPointer,
+    ZfaFlightRecord.namePointer,
+    ZfaFlightRecord.dataPointer,
+  ];
+
   String get typeName {
     return 'ZfaFlightRecord';
   }
 
-  List<Field<ZfaFlightRecord, Object?>> get fields {
+  List<ZorphyDescriptorField<ZfaFlightRecord, Object?>> get fields {
     return [
-      Field<ZfaFlightRecord, Object?>(
+      ZorphyDescriptorField<ZfaFlightRecord, Object?>(
         'sequence',
         (entity) => entity.sequence,
         (entity, value) => entity.copyWith(sequence: value as int),
       ),
-      Field<ZfaFlightRecord, Object?>(
+      ZorphyDescriptorField<ZfaFlightRecord, Object?>(
         'kind',
         (entity) => entity.kind,
         (entity, value) => entity.copyWith(kind: value as ZfaFlightRecordKind),
       ),
-      Field<ZfaFlightRecord, Object?>(
+      ZorphyDescriptorField<ZfaFlightRecord, Object?>(
         'timestamp',
         (entity) => entity.timestamp,
         (entity, value) => entity.copyWith(timestamp: value as DateTime),
       ),
-      Field<ZfaFlightRecord, Object?>(
+      ZorphyDescriptorField<ZfaFlightRecord, Object?>(
         'traceId',
         (entity) => entity.traceId,
         (entity, value) => entity.copyWith(traceId: value as String),
       ),
-      Field<ZfaFlightRecord, Object?>(
+      ZorphyDescriptorField<ZfaFlightRecord, Object?>(
         'spanId',
         (entity) => entity.spanId,
         (entity, value) => entity.copyWith(spanId: value as String?),
       ),
-      Field<ZfaFlightRecord, Object?>(
+      ZorphyDescriptorField<ZfaFlightRecord, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<ZfaFlightRecord, Object?>(
+      ZorphyDescriptorField<ZfaFlightRecord, Object?>(
         'data',
         (entity) => entity.data,
         (entity, value) => entity.copyWith(data: value as Map<String, Object?>),
@@ -744,12 +829,26 @@ final class _ZfaFlightRecordDescriptor
     return ZfaFlightRecord.fromWire(raw, mode: mode);
   }
 
-  Field<ZfaFlightRecord, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ZfaFlightRecord, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaFlightRecord, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

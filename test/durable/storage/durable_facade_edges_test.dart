@@ -385,6 +385,65 @@ Future<void> main(List<String> args) async {
     ),
   );
 
+  group('JsonlDurableStorage arbiter tie-break', () {
+    File newStore() => File('${dir.path}/store.jsonl');
+
+    test('an equal claim timestamp retries with a fresh token', () async {
+      final store = newStore();
+      final lockPath = File('${store.path}.lock').absolute.uri
+          .normalizePath()
+          .toFilePath();
+      final tokenPrefix = '$lockPath.owner.';
+      final rivalServer = await ServerSocket.bind(
+        InternetAddress.loopbackIPv4,
+        0,
+      );
+      addTearDown(() async {
+        await rivalServer.close();
+      });
+      final rivalFile = File('$tokenPrefix${rivalServer.port}');
+      await rivalFile.writeAsString('rival');
+      final t0 = DateTime.fromMillisecondsSinceEpoch(
+        ((DateTime.now().millisecondsSinceEpoch - 5000) ~/ 1000) * 1000,
+      );
+      rivalFile.setLastModifiedSync(t0);
+      final rivalMtime = rivalFile.statSync().modified;
+      var probes = 0;
+      rivalServer.listen((client) {
+        probes++;
+        if (probes == 1) {
+          // While the probe waits for its answer, give this attempt's fresh
+          // token the rival's exact timestamp: the oldest-claim comparison
+          // ties (same filesystem tick) and must retry.
+          final parent = File(lockPath).parent.path;
+          final mine = Directory(parent)
+              .listSync()
+              .whereType<File>()
+              .where(
+                (f) =>
+                    f.path.startsWith(tokenPrefix) && f.path != rivalFile.path,
+              )
+              .toList();
+          if (mine.length == 1) {
+            mine.single.setLastModifiedSync(rivalMtime);
+          }
+          client.write(lockPath);
+          client.drain<void>().ignore();
+          client.close().ignore();
+        } else {
+          // Attempt 2: the rival disappears while its probe is pending; the
+          // empty answer marks it dead and the scan completes as the owner.
+          if (rivalFile.existsSync()) rivalFile.deleteSync();
+          client.close().ignore();
+        }
+      });
+      final s = await JsonlDurableStorage.open(store);
+      addTearDown(() => s.close());
+      expect(probes, greaterThanOrEqualTo(2));
+      expect(rivalFile.existsSync(), isFalse);
+    });
+  });
+
   group('JsonlDurableStorage replay and rewrite edges', () {
     File newStore() => File('${dir.path}/store.jsonl');
 

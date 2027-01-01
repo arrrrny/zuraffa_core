@@ -403,11 +403,12 @@ final class _LeakyDescriptor
   get migrateWire => null;
 
   @override
-  Field<Product, Object?> get principalKeyField =>
+  ZorphyDescriptorField<Product, Object?> get principalKeyField =>
       ProductDescriptor.instance.principalKeyField;
 
   @override
-  List<Field<Product, Object?>> get fields => ProductDescriptor.instance.fields;
+  List<ZorphyDescriptorField<Product, Object?>> get fields =>
+      ProductDescriptor.instance.fields;
 
   @override
   ZorphyPatch<Product> diff(Product previous, Product next) =>
@@ -431,7 +432,7 @@ final class _LeakyDescriptor
   Object principalKeyOf(Product entity) => entity.id;
 
   @override
-  Field<Product, Object?>? fieldByPath(String jsonPointer) =>
+  ZorphyDescriptorField<Product, Object?>? fieldByPath(String jsonPointer) =>
       ProductDescriptor.instance.fieldByPath(jsonPointer);
 
   @override
@@ -543,17 +544,19 @@ final class NoteDescriptor
 
   static const NoteDescriptor instance = NoteDescriptor();
 
-  static final Field<Note, Object?> _id = Field<Note, Object?>(
-    'id',
-    (entity) => entity.id,
-    (entity, value) => entity.copyWith(id: value as String),
-  );
+  static final ZorphyDescriptorField<Note, Object?> _id =
+      ZorphyDescriptorField<Note, Object?>(
+        'id',
+        (entity) => entity.id,
+        (entity, value) => entity.copyWith(id: value as String),
+      );
 
-  static final Field<Note, Object?> _body = Field<Note, Object?>(
-    'body',
-    (entity) => entity.body,
-    (entity, value) => entity.copyWith(body: value as String?),
-  );
+  static final ZorphyDescriptorField<Note, Object?> _body =
+      ZorphyDescriptorField<Note, Object?>(
+        'body',
+        (entity) => entity.body,
+        (entity, value) => entity.copyWith(body: value as String?),
+      );
 
   @override
   String get typeName => 'Note';
@@ -566,10 +569,11 @@ final class NoteDescriptor
   get migrateWire => null;
 
   @override
-  Field<Note, Object?> get principalKeyField => _id;
+  ZorphyDescriptorField<Note, Object?> get principalKeyField => _id;
 
   @override
-  List<Field<Note, Object?>> get fields => <Field<Note, Object?>>[_id, _body];
+  List<ZorphyDescriptorField<Note, Object?>> get fields =>
+      <ZorphyDescriptorField<Note, Object?>>[_id, _body];
 
   @override
   ZorphyPatch<Note> diff(Note previous, Note next) =>
@@ -604,7 +608,7 @@ final class NoteDescriptor
   Object principalKeyOf(Note entity) => entity.id;
 
   @override
-  Field<Note, Object?>? fieldByPath(String jsonPointer) {
+  ZorphyDescriptorField<Note, Object?>? fieldByPath(String jsonPointer) {
     final name = jsonPointer.replaceFirst('/', '');
     for (final field in fields) {
       if (field.name == name) return field;
@@ -665,17 +669,19 @@ final class BundleDescriptor
 
   static const BundleDescriptor instance = BundleDescriptor();
 
-  static final Field<Bundle, Object?> _id = Field<Bundle, Object?>(
-    'id',
-    (entity) => entity.id,
-    (entity, value) => entity.copyWith(id: value as String),
-  );
+  static final ZorphyDescriptorField<Bundle, Object?> _id =
+      ZorphyDescriptorField<Bundle, Object?>(
+        'id',
+        (entity) => entity.id,
+        (entity, value) => entity.copyWith(id: value as String),
+      );
 
-  static final Field<Bundle, Object?> _meta = Field<Bundle, Object?>(
-    'meta',
-    (entity) => entity.meta,
-    (entity, value) => entity.copyWith(meta: value as Map<String, Object?>),
-  );
+  static final ZorphyDescriptorField<Bundle, Object?> _meta =
+      ZorphyDescriptorField<Bundle, Object?>(
+        'meta',
+        (entity) => entity.meta,
+        (entity, value) => entity.copyWith(meta: value as Map<String, Object?>),
+      );
 
   @override
   String get typeName => 'Bundle';
@@ -688,13 +694,11 @@ final class BundleDescriptor
   get migrateWire => null;
 
   @override
-  Field<Bundle, Object?> get principalKeyField => _id;
+  ZorphyDescriptorField<Bundle, Object?> get principalKeyField => _id;
 
   @override
-  List<Field<Bundle, Object?>> get fields => <Field<Bundle, Object?>>[
-    _id,
-    _meta,
-  ];
+  List<ZorphyDescriptorField<Bundle, Object?>> get fields =>
+      <ZorphyDescriptorField<Bundle, Object?>>[_id, _meta];
 
   @override
   ZorphyPatch<Bundle> diff(Bundle previous, Bundle next) =>
@@ -730,7 +734,7 @@ final class BundleDescriptor
   Object principalKeyOf(Bundle entity) => entity.id;
 
   @override
-  Field<Bundle, Object?>? fieldByPath(String jsonPointer) {
+  ZorphyDescriptorField<Bundle, Object?>? fieldByPath(String jsonPointer) {
     final name = jsonPointer.replaceFirst('/', '');
     for (final field in fields) {
       if (field.name == name) return field;
@@ -825,23 +829,26 @@ final class ReadingDescriptor
 
   static const ReadingDescriptor instance = ReadingDescriptor();
 
-  static final Field<Reading, Object?> _id = Field<Reading, Object?>(
-    'id',
-    (entity) => entity.id,
-    (entity, value) => entity.copyWith(id: value as String),
-  );
+  static final ZorphyDescriptorField<Reading, Object?> _id =
+      ZorphyDescriptorField<Reading, Object?>(
+        'id',
+        (entity) => entity.id,
+        (entity, value) => entity.copyWith(id: value as String),
+      );
 
-  static final Field<Reading, Object?> _count = Field<Reading, Object?>(
-    'count',
-    (entity) => entity.count,
-    (entity, value) => entity.copyWith(count: value as num),
-  );
+  static final ZorphyDescriptorField<Reading, Object?> _count =
+      ZorphyDescriptorField<Reading, Object?>(
+        'count',
+        (entity) => entity.count,
+        (entity, value) => entity.copyWith(count: value as num),
+      );
 
-  static final Field<Reading, Object?> _flag = Field<Reading, Object?>(
-    'flag',
-    (entity) => entity.flag,
-    (entity, value) => entity.copyWith(flag: value as bool),
-  );
+  static final ZorphyDescriptorField<Reading, Object?> _flag =
+      ZorphyDescriptorField<Reading, Object?>(
+        'flag',
+        (entity) => entity.flag,
+        (entity, value) => entity.copyWith(flag: value as bool),
+      );
 
   @override
   String get typeName => 'Reading';
@@ -854,14 +861,11 @@ final class ReadingDescriptor
   get migrateWire => null;
 
   @override
-  Field<Reading, Object?> get principalKeyField => _id;
+  ZorphyDescriptorField<Reading, Object?> get principalKeyField => _id;
 
   @override
-  List<Field<Reading, Object?>> get fields => <Field<Reading, Object?>>[
-    _id,
-    _count,
-    _flag,
-  ];
+  List<ZorphyDescriptorField<Reading, Object?>> get fields =>
+      <ZorphyDescriptorField<Reading, Object?>>[_id, _count, _flag];
 
   @override
   ZorphyPatch<Reading> diff(Reading previous, Reading next) => ReadingPatch(
@@ -900,7 +904,7 @@ final class ReadingDescriptor
   Object principalKeyOf(Reading entity) => entity.id;
 
   @override
-  Field<Reading, Object?>? fieldByPath(String jsonPointer) {
+  ZorphyDescriptorField<Reading, Object?>? fieldByPath(String jsonPointer) {
     final name = jsonPointer.replaceFirst('/', '');
     for (final field in fields) {
       if (field.name == name) return field;
@@ -970,23 +974,27 @@ final class BagDescriptor
 
   static const BagDescriptor instance = BagDescriptor();
 
-  static final Field<Bag, Object?> _id = Field<Bag, Object?>(
-    'id',
-    (entity) => entity.id,
-    (entity, value) => entity.copyWith(id: value as String),
-  );
+  static final ZorphyDescriptorField<Bag, Object?> _id =
+      ZorphyDescriptorField<Bag, Object?>(
+        'id',
+        (entity) => entity.id,
+        (entity, value) => entity.copyWith(id: value as String),
+      );
 
-  static final Field<Bag, Object?> _label = Field<Bag, Object?>(
-    'label',
-    (entity) => entity.label,
-    (entity, value) => entity.copyWith(label: value as String?),
-  );
+  static final ZorphyDescriptorField<Bag, Object?> _label =
+      ZorphyDescriptorField<Bag, Object?>(
+        'label',
+        (entity) => entity.label,
+        (entity, value) => entity.copyWith(label: value as String?),
+      );
 
-  static final Field<Bag, Object?> _meta = Field<Bag, Object?>(
-    'meta',
-    (entity) => entity.meta,
-    (entity, value) => entity.copyWith(meta: value as Map<String, Object?>?),
-  );
+  static final ZorphyDescriptorField<Bag, Object?> _meta =
+      ZorphyDescriptorField<Bag, Object?>(
+        'meta',
+        (entity) => entity.meta,
+        (entity, value) =>
+            entity.copyWith(meta: value as Map<String, Object?>?),
+      );
 
   @override
   String get typeName => 'Bag';
@@ -999,14 +1007,11 @@ final class BagDescriptor
   get migrateWire => null;
 
   @override
-  Field<Bag, Object?> get principalKeyField => _id;
+  ZorphyDescriptorField<Bag, Object?> get principalKeyField => _id;
 
   @override
-  List<Field<Bag, Object?>> get fields => <Field<Bag, Object?>>[
-    _id,
-    _label,
-    _meta,
-  ];
+  List<ZorphyDescriptorField<Bag, Object?>> get fields =>
+      <ZorphyDescriptorField<Bag, Object?>>[_id, _label, _meta];
 
   @override
   ZorphyPatch<Bag> diff(Bag previous, Bag next) => _BagPatch(<String, Object?>{
@@ -1056,7 +1061,7 @@ final class BagDescriptor
   Object principalKeyOf(Bag entity) => entity.id;
 
   @override
-  Field<Bag, Object?>? fieldByPath(String jsonPointer) {
+  ZorphyDescriptorField<Bag, Object?>? fieldByPath(String jsonPointer) {
     final name = jsonPointer.replaceFirst('/', '');
     for (final field in fields) {
       if (field.name == name) return field;
@@ -1145,17 +1150,19 @@ final class OptsDescriptor
 
   static const OptsDescriptor instance = OptsDescriptor();
 
-  static final Field<Opts, Object?> _a = Field<Opts, Object?>(
-    'a',
-    (entity) => entity.a,
-    (entity, value) => entity.copyWith(a: value as String?),
-  );
+  static final ZorphyDescriptorField<Opts, Object?> _a =
+      ZorphyDescriptorField<Opts, Object?>(
+        'a',
+        (entity) => entity.a,
+        (entity, value) => entity.copyWith(a: value as String?),
+      );
 
-  static final Field<Opts, Object?> _b = Field<Opts, Object?>(
-    'b',
-    (entity) => entity.b,
-    (entity, value) => entity.copyWith(b: value as String?),
-  );
+  static final ZorphyDescriptorField<Opts, Object?> _b =
+      ZorphyDescriptorField<Opts, Object?>(
+        'b',
+        (entity) => entity.b,
+        (entity, value) => entity.copyWith(b: value as String?),
+      );
 
   @override
   String get typeName => 'Opts';
@@ -1168,10 +1175,11 @@ final class OptsDescriptor
   get migrateWire => null;
 
   @override
-  Field<Opts, Object?> get principalKeyField => _a;
+  ZorphyDescriptorField<Opts, Object?> get principalKeyField => _a;
 
   @override
-  List<Field<Opts, Object?>> get fields => <Field<Opts, Object?>>[_a, _b];
+  List<ZorphyDescriptorField<Opts, Object?>> get fields =>
+      <ZorphyDescriptorField<Opts, Object?>>[_a, _b];
 
   @override
   ZorphyPatch<Opts> diff(Opts previous, Opts next) =>
@@ -1207,7 +1215,7 @@ final class OptsDescriptor
   Object principalKeyOf(Opts entity) => entity.a ?? '';
 
   @override
-  Field<Opts, Object?>? fieldByPath(String jsonPointer) {
+  ZorphyDescriptorField<Opts, Object?>? fieldByPath(String jsonPointer) {
     final name = jsonPointer.replaceFirst('/', '');
     for (final field in fields) {
       if (field.name == name) return field;
@@ -1293,17 +1301,19 @@ final class BoomDescriptor
 
   static const BoomDescriptor instance = BoomDescriptor();
 
-  static final Field<Boom, Object?> _id = Field<Boom, Object?>(
-    'id',
-    (entity) => entity.id,
-    (entity, value) => entity.copyWith(id: value as String),
-  );
+  static final ZorphyDescriptorField<Boom, Object?> _id =
+      ZorphyDescriptorField<Boom, Object?>(
+        'id',
+        (entity) => entity.id,
+        (entity, value) => entity.copyWith(id: value as String),
+      );
 
-  static final Field<Boom, Object?> _code = Field<Boom, Object?>(
-    'code',
-    (entity) => entity.code,
-    (entity, value) => entity.copyWith(code: value as String),
-  );
+  static final ZorphyDescriptorField<Boom, Object?> _code =
+      ZorphyDescriptorField<Boom, Object?>(
+        'code',
+        (entity) => entity.code,
+        (entity, value) => entity.copyWith(code: value as String),
+      );
 
   @override
   String get typeName => 'Boom';
@@ -1316,10 +1326,11 @@ final class BoomDescriptor
   get migrateWire => null;
 
   @override
-  Field<Boom, Object?> get principalKeyField => _id;
+  ZorphyDescriptorField<Boom, Object?> get principalKeyField => _id;
 
   @override
-  List<Field<Boom, Object?>> get fields => <Field<Boom, Object?>>[_id, _code];
+  List<ZorphyDescriptorField<Boom, Object?>> get fields =>
+      <ZorphyDescriptorField<Boom, Object?>>[_id, _code];
 
   @override
   ZorphyPatch<Boom> diff(Boom previous, Boom next) =>
@@ -1359,7 +1370,7 @@ final class BoomDescriptor
   Object principalKeyOf(Boom entity) => entity.id;
 
   @override
-  Field<Boom, Object?>? fieldByPath(String jsonPointer) {
+  ZorphyDescriptorField<Boom, Object?>? fieldByPath(String jsonPointer) {
     final name = jsonPointer.replaceFirst('/', '');
     for (final field in fields) {
       if (field.name == name) return field;
@@ -1433,7 +1444,7 @@ final class Renamed
   String toString() => 'Renamed($id)';
 }
 
-/// The reflection-free descriptor double for [Renamed]: Field.name is `id` but
+/// The reflection-free descriptor double for [Renamed]: ZorphyDescriptorField.name is `id` but
 /// the wire key is `itemId`.
 final class RenamedDescriptor
     with SingleKeyDescriptorDoubles<Renamed>
@@ -1442,11 +1453,12 @@ final class RenamedDescriptor
 
   static const RenamedDescriptor instance = RenamedDescriptor();
 
-  static final Field<Renamed, Object?> _id = Field<Renamed, Object?>(
-    'id',
-    (entity) => entity.id,
-    (entity, value) => entity.copyWith(id: value as String),
-  );
+  static final ZorphyDescriptorField<Renamed, Object?> _id =
+      ZorphyDescriptorField<Renamed, Object?>(
+        'id',
+        (entity) => entity.id,
+        (entity, value) => entity.copyWith(id: value as String),
+      );
 
   @override
   String get typeName => 'Renamed';
@@ -1459,10 +1471,11 @@ final class RenamedDescriptor
   get migrateWire => null;
 
   @override
-  Field<Renamed, Object?> get principalKeyField => _id;
+  ZorphyDescriptorField<Renamed, Object?> get principalKeyField => _id;
 
   @override
-  List<Field<Renamed, Object?>> get fields => <Field<Renamed, Object?>>[_id];
+  List<ZorphyDescriptorField<Renamed, Object?>> get fields =>
+      <ZorphyDescriptorField<Renamed, Object?>>[_id];
 
   @override
   ZorphyPatch<Renamed> diff(Renamed previous, Renamed next) =>
@@ -1496,7 +1509,7 @@ final class RenamedDescriptor
   Object principalKeyOf(Renamed entity) => entity.id;
 
   @override
-  Field<Renamed, Object?>? fieldByPath(String jsonPointer) {
+  ZorphyDescriptorField<Renamed, Object?>? fieldByPath(String jsonPointer) {
     final name = jsonPointer.replaceFirst('/', '');
     for (final field in fields) {
       if (field.name == name) return field;

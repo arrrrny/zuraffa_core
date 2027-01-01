@@ -317,6 +317,30 @@ class ZfaMarketContextMockData {
   }
 }
 
+class ZfaMarketContextWireFixtures {
+  ZfaMarketContextWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaMarketContextMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('languageTag'));
+    maps.add(Map<String, Object?>.of(base)..['languageTag'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('countryCode'));
+    maps.add(Map<String, Object?>.of(base)..['countryCode'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('currencyCode'));
+    maps.add(Map<String, Object?>.of(base)..['currencyCode'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('timeZoneId'));
+    maps.add(Map<String, Object?>.of(base)..['timeZoneId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('isRtl'));
+    maps.add(Map<String, Object?>.of(base)..['isRtl'] = 'not-a-bool');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -513,33 +537,78 @@ final class _ZfaMarketContextDescriptor
     implements ZorphyValueDescriptor<ZfaMarketContext> {
   const _ZfaMarketContextDescriptor._();
 
+  static final List<ZorphyDescriptorField<ZfaMarketContext, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ZfaMarketContext, Object?>(
+      'languageTag',
+      (entity) => entity.languageTag,
+      (entity, value) => entity.copyWith(languageTag: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaMarketContext, Object?>(
+      'countryCode',
+      (entity) => entity.countryCode,
+      (entity, value) => entity.copyWith(countryCode: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaMarketContext, Object?>(
+      'currencyCode',
+      (entity) => entity.currencyCode,
+      (entity, value) => entity.copyWith(currencyCode: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaMarketContext, Object?>(
+      'timeZoneId',
+      (entity) => entity.timeZoneId,
+      (entity, value) => entity.copyWith(timeZoneId: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaMarketContext, Object?>(
+      'isRtl',
+      (entity) => entity.isRtl,
+      (entity, value) => entity.copyWith(isRtl: value as bool),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ZfaMarketContext.languageTagPointer,
+    ZfaMarketContext.countryCodePointer,
+    ZfaMarketContext.currencyCodePointer,
+    ZfaMarketContext.timeZoneIdPointer,
+    ZfaMarketContext.isRtlPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ZfaMarketContext.languageTagPointer,
+    ZfaMarketContext.countryCodePointer,
+    ZfaMarketContext.currencyCodePointer,
+    ZfaMarketContext.timeZoneIdPointer,
+    ZfaMarketContext.isRtlPointer,
+  ];
+
   String get typeName {
     return 'ZfaMarketContext';
   }
 
-  List<Field<ZfaMarketContext, Object?>> get fields {
+  List<ZorphyDescriptorField<ZfaMarketContext, Object?>> get fields {
     return [
-      Field<ZfaMarketContext, Object?>(
+      ZorphyDescriptorField<ZfaMarketContext, Object?>(
         'languageTag',
         (entity) => entity.languageTag,
         (entity, value) => entity.copyWith(languageTag: value as String),
       ),
-      Field<ZfaMarketContext, Object?>(
+      ZorphyDescriptorField<ZfaMarketContext, Object?>(
         'countryCode',
         (entity) => entity.countryCode,
         (entity, value) => entity.copyWith(countryCode: value as String),
       ),
-      Field<ZfaMarketContext, Object?>(
+      ZorphyDescriptorField<ZfaMarketContext, Object?>(
         'currencyCode',
         (entity) => entity.currencyCode,
         (entity, value) => entity.copyWith(currencyCode: value as String),
       ),
-      Field<ZfaMarketContext, Object?>(
+      ZorphyDescriptorField<ZfaMarketContext, Object?>(
         'timeZoneId',
         (entity) => entity.timeZoneId,
         (entity, value) => entity.copyWith(timeZoneId: value as String),
       ),
-      Field<ZfaMarketContext, Object?>(
+      ZorphyDescriptorField<ZfaMarketContext, Object?>(
         'isRtl',
         (entity) => entity.isRtl,
         (entity, value) => entity.copyWith(isRtl: value as bool),
@@ -558,12 +627,26 @@ final class _ZfaMarketContextDescriptor
     return ZfaMarketContext.fromWire(raw, mode: mode);
   }
 
-  Field<ZfaMarketContext, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ZfaMarketContext, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaMarketContext, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
