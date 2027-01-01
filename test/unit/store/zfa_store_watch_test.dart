@@ -926,9 +926,20 @@ void main() {
       }(owner);
 
       var collected = false;
-      final report = await detector.verify(() async {
+      // A single pressure pass can stop at a young-gen collection before a
+      // promoted entity is reclaimed, which would be reported as a retained
+      // leak. Re-pressure and re-verify within a bound so a GC timing hiccup is
+      // not reported as a leak (the detector's contract: a GC hiccup is never a
+      // leak); a genuine strong leak survives every round and still fails the
+      // assertion below.
+      var report = await detector.verify(() async {
         collected = await _forceGc();
       });
+      for (var round = 0; round < 5 && report.retained.isNotEmpty; round++) {
+        report = await detector.verify(() async {
+          collected = await _forceGc();
+        });
+      }
       expect(
         collected,
         isTrue,
