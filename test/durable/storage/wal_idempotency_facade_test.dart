@@ -101,18 +101,26 @@ void main() {
         expect(await storage.readAll(), <ZfaWalRecord>[r1]);
       });
 
-      test('WAL: compactThrough drops committed <= seq but retains pending <= seq', () async {
-        final storage = await open();
-        addTearDown(() => close(storage));
-        final r1 = wal(1);
-        final r2 = wal(2);
-        await storage.append(r1);
-        await storage.append(r2);
-        await storage.markCommitted(r1.recordId); // r1 committed, r2 pending
-        // compactThrough(2): r1 committed <= 2 -> dropped; r2 pending <= 2 -> retained.
-        await storage.compactThrough(2);
-        expect((await storage.readAll()).map((ZfaWalRecord r) => r.sequence).toList(), [2]);
-      });
+      test(
+        'WAL: compactThrough drops committed <= seq but retains pending <= seq',
+        () async {
+          final storage = await open();
+          addTearDown(() => close(storage));
+          final r1 = wal(1);
+          final r2 = wal(2);
+          await storage.append(r1);
+          await storage.append(r2);
+          await storage.markCommitted(r1.recordId); // r1 committed, r2 pending
+          // compactThrough(2): r1 committed <= 2 -> dropped; r2 pending <= 2 -> retained.
+          await storage.compactThrough(2);
+          expect(
+            (await storage.readAll())
+                .map((ZfaWalRecord r) => r.sequence)
+                .toList(),
+            [2],
+          );
+        },
+      );
     });
   }
 
