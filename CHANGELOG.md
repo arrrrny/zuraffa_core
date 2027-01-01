@@ -1,3 +1,13 @@
+## 8.0.0-dev.75
+
+### Change
+- three-layer dev release 8.0.0-dev.75
+
+## 8.0.0-dev.74
+
+### Change
+- zuraffa_core 8.0.0-dev.74 — include #881/#882 umbrella Field re-export (and other merged fixes)
+
 ## 8.0.0-dev.73
 
 ### Change
