@@ -232,6 +232,9 @@ abstract final class _On {
   static const journalReopen =
       'ZfaJournalStorage conformance suite retains uncommitted records and '
       'maxSequence across handle close and reopen';
+  static const journalRetainPending =
+      'ZfaJournalStorage conformance suite compactThrough drops committed <= '
+      'sequenceNumber but retains pending <= sequenceNumber';
 
   static const outboxEnqueue =
       'ZfaOutboxStorage conformance suite enqueues pending entries in FIFO '
@@ -1510,7 +1513,7 @@ void main() {
       _expectRejected(
         await run(_DropsBoundarySequence.new),
         'drops the boundary sequence on compaction',
-        expected: [_On.journalAppend],
+        expected: [_On.journalRetainPending],
       );
     });
     test('returns no records from readAll', () async {

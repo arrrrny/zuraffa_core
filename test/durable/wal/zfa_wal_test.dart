@@ -362,23 +362,23 @@ void main() {
       },
     );
 
-    test(
-      'a no-arg journal defaults to an in-memory storage and compacts through',
-      () async {
-        final journal = ZfaWalJournal();
-        expect(journal.storage, isA<InMemoryJournalStorage>());
-        await journal.appendWire(
-          intentName: _intentName,
-          wirePayload: _encode(const _Intent('a')),
-        );
-        await journal.appendWire(
-          intentName: _intentName,
-          wirePayload: _encode(const _Intent('b')),
-        );
-        await journal.compactThrough(1);
-        expect((await journal.readAll()).map((r) => r.sequence), <int>[2]);
-      },
-    );
+    test('a no-arg journal defaults to an in-memory storage and compacts through', () async {
+      final journal = ZfaWalJournal();
+      expect(journal.storage, isA<InMemoryJournalStorage>());
+      final r1 = await journal.appendWire(
+        intentName: _intentName,
+        wirePayload: _encode(const _Intent('a')),
+      );
+      await journal.appendWire(
+        intentName: _intentName,
+        wirePayload: _encode(const _Intent('b')),
+      );
+      // #811: compactThrough drops the COMMITTED seq-1 and retains the PENDING
+      // seq-2 — the old drop-all wrongly removed the pending record too.
+      await journal.markCommitted(r1.recordId);
+      await journal.compactThrough(1);
+      expect((await journal.readAll()).map((r) => r.sequence), <int>[2]);
+    });
 
     test('resolveIntent without a registry fails with missing registry', () {
       final journal = ZfaWalJournal(InMemoryJournalStorage());
