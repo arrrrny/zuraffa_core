@@ -8,6 +8,10 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zuraffa_core/src/infrastructure/durable/jsonl_durable_storage.dart';
 import 'package:zuraffa_core/src/infrastructure/durable/sqlite_durable_storage.dart';
 
+// The shared `Product` fixture (defined under test/unit/store, imported
+// relatively so the residual-coverage file stays self-contained).
+import '../../unit/store/fixtures.dart';
+
 /// Residual-coverage tests for PR #873 (fix/issue-652): the coverage gate was
 /// at 99.94%, failing on six reachable lines in hand-written sources. Each
 /// test drives one line through the public/facade API with deterministic
@@ -21,6 +25,9 @@ import 'package:zuraffa_core/src/infrastructure/durable/sqlite_durable_storage.d
 ///    and the reclaim delete (another isolate reclaimed it first).
 ///  - durable_shared.dart 251: `releaseOwner` catches the `FileSystemException`
 ///    when the owner token is already gone (released by a crash / prior owner).
+///  - in_memory_zfa_store.dart 367: the `query` ternary's filter branch
+///    (`base.where(where)`), driven through the adapter over a seeded
+///    in-memory store (both the `where == null` and the filter branch).
 void main() {
   late Directory dir;
 
@@ -108,5 +115,33 @@ void main() {
         await expectLater(s.close(), completes);
       },
     );
+
+    test('InMemoryZfaStore.query covers both ternary branches '
+        '(in_memory_zfa_store 367)', () {
+      final store = ZfaStore(
+        registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+          ProductDescriptor.instance,
+        ]),
+      );
+      final adapter = InMemoryZfaStore<Product>(
+        store: store,
+        descriptor: ProductDescriptor.instance,
+      );
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p1', name: 'A', price: 1),
+      );
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p2', name: 'B', price: 2),
+      );
+      // where == null branch (line 367, first branch).
+      expect(adapter.query().all(), hasLength(2));
+      // where != null branch (line 367, second branch).
+      expect(
+        adapter.query(where: ProductFields.id.equals('p2')).all(),
+        hasLength(1),
+      );
+    });
   });
 }
