@@ -947,98 +947,90 @@ void main() {
       },
     );
 
-    test(
-      'a middleware that throws a non-HTTP Error propagates it as a throw, '
-      'not an Err — regression for #2689',
-      () async {
-        final raw = StateError('raw boom');
-        final pipeline = ZfaPipeline<String, String>(
-          middlewares: <ZfaMiddleware<String, String>>[_ThrowRaw(raw)],
-        );
+    test('a middleware that throws a non-HTTP Error propagates it as a throw, '
+        'not an Err — regression for #2689', () async {
+      final raw = StateError('raw boom');
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: <ZfaMiddleware<String, String>>[_ThrowRaw(raw)],
+      );
 
-        await expectLater(
-          pipeline.run(
-            'a',
-            ZfaContext.root(),
-            handler: (input, _) async => Result<String, AppFailure>.ok(input),
-          ),
-          throwsA(same(raw)),
-          reason: 'a non-HTTP Error is not converted; it propagates as the '
-              'same throw (dev.72 behavior, #2689)',
-        );
-      },
-    );
-
-    test(
-      'a handler that throws a non-HTTP Error propagates it as a throw, '
-      'not an Err — regression for #2689',
-      () async {
-        final raw = StateError('raw handler boom');
-        final pipeline = ZfaPipeline<String, String>(
-          middlewares: <ZfaMiddleware<String, String>>[
-            _Tracer('outer', <String>[]),
-          ],
-        );
-
-        await expectLater(
-          pipeline.run(
-            'a',
-            ZfaContext.root(),
-            handler: (input, _) async => throw raw,
-          ),
-          throwsA(same(raw)),
-          reason: 'the pipeline boundary lets through what the innermost layer '
-              'throws when it is an Error (#2689)',
-        );
-      },
-    );
-
-    test(
-      'a handler that throws any non-HTTP Error propagates it, not just '
-      'StateError — regression for #2689',
-      () async {
-        final raw = _Boom('custom transport bug');
-        final pipeline = ZfaPipeline<String, String>(
-          middlewares: const <ZfaMiddleware<String, String>>[],
-        );
-
-        await expectLater(
-          pipeline.run(
-            'a',
-            ZfaContext.root(),
-            handler: (input, _) async => throw raw,
-          ),
-          throwsA(same(raw)),
-          reason: 'the terminal catch lets every non-HTTP Error through, not '
-              'only one concrete type (#2689)',
-        );
-      },
-    );
-
-    test(
-      'an Exception from the handler is still converted to Err(AppFailure), '
-      'so the typed-failures-only contract survives for Exceptions — '
-      'regression for #2689',
-      () async {
-        final pipeline = ZfaPipeline<String, String>(
-          middlewares: const <ZfaMiddleware<String, String>>[],
-        );
-
-        final result = await pipeline.run(
+      await expectLater(
+        pipeline.run(
           'a',
           ZfaContext.root(),
-          handler: (input, _) async => throw FormatException('bad input'),
-        );
+          handler: (input, _) async => Result<String, AppFailure>.ok(input),
+        ),
+        throwsA(same(raw)),
+        reason:
+            'a non-HTTP Error is not converted; it propagates as the '
+            'same throw (dev.72 behavior, #2689)',
+      );
+    });
 
-        expect(
-          result,
-          isA<Err<String, AppFailure>>(),
-          reason: 'Exceptions are still converted; only non-HTTP Errors '
-              'propagate (#2689)',
-        );
-        expect(result.errorOrNull, isA<UnexpectedFailure>());
-      },
-    );
+    test('a handler that throws a non-HTTP Error propagates it as a throw, '
+        'not an Err — regression for #2689', () async {
+      final raw = StateError('raw handler boom');
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: <ZfaMiddleware<String, String>>[
+          _Tracer('outer', <String>[]),
+        ],
+      );
+
+      await expectLater(
+        pipeline.run(
+          'a',
+          ZfaContext.root(),
+          handler: (input, _) async => throw raw,
+        ),
+        throwsA(same(raw)),
+        reason:
+            'the pipeline boundary lets through what the innermost layer '
+            'throws when it is an Error (#2689)',
+      );
+    });
+
+    test('a handler that throws any non-HTTP Error propagates it, not just '
+        'StateError — regression for #2689', () async {
+      final raw = _Boom('custom transport bug');
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: const <ZfaMiddleware<String, String>>[],
+      );
+
+      await expectLater(
+        pipeline.run(
+          'a',
+          ZfaContext.root(),
+          handler: (input, _) async => throw raw,
+        ),
+        throwsA(same(raw)),
+        reason:
+            'the terminal catch lets every non-HTTP Error through, not '
+            'only one concrete type (#2689)',
+      );
+    });
+
+    test('an Exception from the handler is still converted to Err(AppFailure), '
+        'so the typed-failures-only contract survives for Exceptions — '
+        'regression for #2689', () async {
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: const <ZfaMiddleware<String, String>>[],
+      );
+
+      final result = await pipeline.run(
+        'a',
+        ZfaContext.root(),
+        handler: (input, _) async => throw FormatException('bad input'),
+      );
+
+      expect(
+        result,
+        isA<Err<String, AppFailure>>(),
+        reason:
+            'Exceptions are still converted; only non-HTTP Errors '
+            'propagate (#2689)',
+      );
+      expect(result.errorOrNull, isA<UnexpectedFailure>());
+    });
   });
 }
 
