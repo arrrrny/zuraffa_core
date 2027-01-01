@@ -346,33 +346,22 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase<Object?>>
   Future<Result<ZfaStoreMutation, AppFailure>> batch(
     void Function(ZfaStoreBatch batch) mutations,
   ) async {
-    try {
-      final result = _store.batchResult(mutations);
-      // The store folds dispose/mid-commit/callback failures into an `Err`
-      // instead of throwing (issue #671); map a non-validation failure to the
-      // adapter's `StorageFailure` and pass a validation failure through.
-      if (result.isErr && result.errorOrNull is! BoundaryViolationFailure) {
-        return Result<ZfaStoreMutation, AppFailure>.err(
-          AppFailure.storage(
-            message: 'batch failed: ${result.errorOrNull!.message}',
-            code: 'store.batch.failed',
-          ),
-        );
-      }
-      return result;
-    } on Object catch (error, stackTrace) {
-      // AppFailure.from calls error.toString() while normalizing a callback
-      // throw; an unprintable error (toString throws) would otherwise escape
-      // the adapter instead of answering a typed StorageFailure (aaaaf07).
+    // ZfaStore.batchResult is total: it folds every throw (disposed store,
+    // mid-commit, callback) into an `Err` (issue #671) and normalizes an
+    // unprintable error's toString into a typed failure (issue #868), so a
+    // throw cannot escape _store.batchResult — an on-Object catch here would
+    // be unreachable dead code. Map a non-validation failure to the adapter's
+    // `StorageFailure` and pass a validation failure through.
+    final result = _store.batchResult(mutations);
+    if (result.isErr && result.errorOrNull is! BoundaryViolationFailure) {
       return Result<ZfaStoreMutation, AppFailure>.err(
-        _storageFailure(
-          'batch failed',
-          error,
-          stackTrace,
+        AppFailure.storage(
+          message: 'batch failed: ${result.errorOrNull!.message}',
           code: 'store.batch.failed',
         ),
       );
     }
+    return result;
   }
 
   @override
