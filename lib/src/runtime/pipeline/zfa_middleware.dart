@@ -86,13 +86,13 @@ class ZfaPipeline<I, O> {
   /// A thrown abort is caught here and returned as an [Err]: the checkpoint both
   /// this class and [ZfaReactionBus] document — [ZfaContext.throwIfCancelled] —
   /// *throws* the [ZfaContextAbortedException] wrapping the matching typed
-  /// failure, and an [AppFailure] a middleware raises by hand is caught too, so
-  /// this boundary is what keeps the public API's "typed failures only"
-  /// contract (AGENTS.md rule 4) true for a middleware that follows it. A raw
-  /// exception from any layer — or from [handler] itself — is caught by the
-  /// final `on Object` and returned as `Err(AppFailure.from(error,
-  /// stackTrace))`, so a middleware that never follows the typed contract still
-  /// cannot leak it across the pipeline's public API.
+  /// failure, and an [AppFailure] a middleware raises by hand is caught too.
+  /// Any [Exception] a layer throws is converted to `Err(AppFailure.from(error,
+  /// stackTrace))`, so the public API keeps its typed-failures-only contract for
+  /// exceptional flow. A non-HTTP [Error] — a programming error such as
+  /// `StateError`, not an expected failure — is deliberately NOT caught: it
+  /// propagates as a throw, restoring the pre-dev.73 behavior so transport and
+  /// infrastructure `Error`s are not masked as `UnexpectedFailure` (#2689).
   Future<Result<O, AppFailure>> run(
     I input,
     ZfaContext context, {
@@ -109,7 +109,7 @@ class ZfaPipeline<I, O> {
       return Err<O, AppFailure>(aborted.failure);
     } on AppFailure catch (failure) {
       return Err<O, AppFailure>(failure);
-    } on Object catch (error, stackTrace) {
+    } on Exception catch (error, stackTrace) {
       return Err<O, AppFailure>(AppFailure.from(error, stackTrace));
     }
   }
