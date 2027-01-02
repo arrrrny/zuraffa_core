@@ -42,9 +42,13 @@ import 'zfa_sync_transport.dart';
 /// branches on the failure instead of catching (AGENTS.md rule 4). A conflict
 /// is not a failure of the drain: it is an `Ok` that carries conflicts beside
 /// the clean keys that moved. An `Err` means nothing moved — the transport or
-/// the outbox failed and every entry is still queued. A failed drain never
-/// clears the queue — a lost patch is silent data loss — and
-/// the entries are retired only after the transport accepted their patches.
+/// the outbox failed and every entry is still queued. A cursor-commit failure
+/// AFTER a successful push and retire is different: the delivery already
+/// happened, so the tick is still returned carrying the pushed count (the
+/// failure is surfaced on the telemetry span), and `Err` then strictly means
+/// nothing moved. A failed drain never clears the queue — a lost patch is
+/// silent data loss — and the entries are retired only after the transport
+/// accepted their patches.
 ///
 /// [tick] is safe to call concurrently: a second call while one is in flight
 /// returns that same drain instead of starting a parallel one, so two ticks
@@ -413,7 +417,10 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   /// same batch against the same base re-sends the same key. The pull's new
   /// cursor is committed only after every drained entry retired, so a crash
   /// between the push and the retire replays the batch from the old base under
-  /// the same key.
+  /// the same key. If that cursor commit itself fails after the push and retire
+  /// succeeded, the batch was delivered anyway: the tick is still returned with
+  /// the pushed count (the failure is surfaced on the telemetry span) instead
+  /// of an `Err` that would drop the count.
   Future<Result<ZfaSyncTick<T, K>, AppFailure>> _pushResolved(
     ZfaSyncPull<T, K> pull,
     String? keyBase,
@@ -459,13 +466,44 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
               // entries, so the replay re-pushes the same key.
               if (retired && value.conflicts.isEmpty && await _outbox.isEmpty) {
                 final next = pull.cursor;
-                if (next != null) {
-                  await _outbox.saveCursor(next);
-                } else {
-                  // A cursorless answer is a full one the server cannot resume
-                  // from: keeping the old base would ask for a delta it cannot
-                  // serve. Drop it so the next pull is full too.
-                  await _outbox.clearCursor();
+                try {
+                  if (next != null) {
+                    await _outbox.saveCursor(next);
+                  } else {
+                    // A cursorless answer is a full one the server cannot resume
+                    // from: keeping the old base would ask for a delta it cannot
+                    // serve. Drop it so the next pull is full too.
+                    await _outbox.clearCursor();
+                  }
+                } on Object catch (error) {
+                  // The batch was pushed and retired BEFORE this commit, so the
+                  // delivery already happened and the tick must carry its count
+                  // (issue #909): returning an Err here dropped the tick and the
+                  // coordinator reported `delivered: 0` for patches that were
+                  // delivered. A failed cursor commit leaves the old base; the
+                  // next pull re-offers the batch under the same idempotency key
+                  // and the server dedupes it, exactly as a crash between the
+                  // push and the retire does. Surface the failure on the
+                  // telemetry span rather than swallow it silently.
+                  telemetry?.record(
+                    zfaSpanRecord(
+                      name: 'zfa.sync.cursor_commit_failed',
+                      timestamp: _clock.now(),
+                      traceId: 'zfa.sync',
+                      elapsed: Duration.zero,
+                      status: TelemetryStatus.error,
+                      attributes: <String, Object?>{
+                        'error': '$error',
+                        'pushed': value.patches.length,
+                      },
+                    ),
+                  );
+                  return Result<ZfaSyncTick<T, K>, AppFailure>.ok(
+                    ZfaSyncTick<T, K>(
+                      pushed: value.patches,
+                      conflicts: value.conflicts,
+                    ),
+                  );
                 }
               }
           }
