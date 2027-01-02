@@ -1803,6 +1803,7 @@ void main() {
 
     test('a cursor commit that fails after a successful push and retire still '
         'returns the tick carrying the pushed count (issue #909)', () async {
+      final sink = RecordingTelemetrySink();
       final storage = FailingCursorOnce(InMemoryOutboxStorage());
       final outbox = newOutbox(storage);
       final transport = RecordingTransport(
@@ -1813,6 +1814,7 @@ void main() {
         outbox: outbox,
         clock: VirtualClockService(ZfaVirtualClock(1)),
         transport: transport,
+        telemetry: sink,
       );
       await outbox.enqueue(
         'd1',
@@ -1839,12 +1841,20 @@ void main() {
         transport.pushed.single.keys,
         unorderedEquals(<String>['d1', 'd2']),
       );
+      // The cursor-commit failure is surfaced on the telemetry span (issue
+      // #909): the record carries the error status and the pushed count.
+      final record = sink.records.singleWhere(
+        (r) => r.name == 'zfa.sync.cursor_commit_failed',
+      );
+      expect(record.status, TelemetryStatus.error);
+      expect(record.attributes['pushed'], 2);
     });
 
     test(
       'a failed cursor clear after a successful push and retire still returns '
       'the tick carrying the pushed count (issue #909)',
       () async {
+        final sink = RecordingTelemetrySink();
         final storage = FailingCursorOnce(InMemoryOutboxStorage());
         final outbox = newOutbox(storage);
         final transport = RecordingTransport(
@@ -1855,6 +1865,7 @@ void main() {
           outbox: outbox,
           clock: VirtualClockService(ZfaVirtualClock(1)),
           transport: transport,
+          telemetry: sink,
         );
         await outbox.enqueue(
           'd1',
@@ -1870,6 +1881,12 @@ void main() {
         expect(tick.pushed.keys, unorderedEquals(<String>['d1']));
         expect(tick.pushed, hasLength(1));
         expect(transport.pushed.single.keys, unorderedEquals(<String>['d1']));
+        // The cursor-clear failure is surfaced on the telemetry span too.
+        final record = sink.records.singleWhere(
+          (r) => r.name == 'zfa.sync.cursor_commit_failed',
+        );
+        expect(record.status, TelemetryStatus.error);
+        expect(record.attributes['pushed'], 1);
       },
     );
 
