@@ -1802,6 +1802,81 @@ void main() {
     });
 
     test(
+      'a cursor commit that fails after a successful push and retire still '
+      'returns the tick carrying the pushed count (issue #909)',
+      () async {
+        final storage = FailingCursorOnce(InMemoryOutboxStorage());
+        final outbox = newOutbox(storage);
+        final transport = RecordingTransport(
+          remote: () async => <String, ZorphyPatch<Doc>>{},
+          remoteCursor: 'base-2',
+        );
+        final worker = ZfaSyncWorker<Doc, String>(
+          outbox: outbox,
+          clock: VirtualClockService(ZfaVirtualClock(1)),
+          transport: transport,
+        );
+        await outbox.enqueue(
+          'd1',
+          const DocPatch(<String, Object?>{'title': 'A'}),
+          requestId: 'r1',
+        );
+        await outbox.enqueue(
+          'd2',
+          const DocPatch(<String, Object?>{'title': 'B'}),
+          requestId: 'r2',
+        );
+
+        final tick = (await worker.tick()).fold(
+          (value) => value,
+          (failure) => fail('expected Ok, got $failure'),
+        );
+
+        // Both patches were pushed and retired; only the cursor commit
+        // failed. The tick must carry them — the bug dropped this as a bare
+        // `Err`, which the coordinator reported as `delivered: 0`.
+        expect(tick.pushed.keys, unorderedEquals(<String>['d1', 'd2']));
+        expect(tick.pushed, hasLength(2));
+        expect(
+          transport.pushed.single.keys,
+          unorderedEquals(<String>['d1', 'd2']),
+        );
+      },
+    );
+
+    test(
+      'a failed cursor clear after a successful push and retire still returns '
+      'the tick carrying the pushed count (issue #909)',
+      () async {
+        final storage = FailingCursorOnce(InMemoryOutboxStorage());
+        final outbox = newOutbox(storage);
+        final transport = RecordingTransport(
+          remote: () async => <String, ZorphyPatch<Doc>>{},
+          remoteCursor: null, // a full pull: the commit is a clearCursor
+        );
+        final worker = ZfaSyncWorker<Doc, String>(
+          outbox: outbox,
+          clock: VirtualClockService(ZfaVirtualClock(1)),
+          transport: transport,
+        );
+        await outbox.enqueue(
+          'd1',
+          const DocPatch(<String, Object?>{'title': 'A'}),
+          requestId: 'r1',
+        );
+
+        final tick = (await worker.tick()).fold(
+          (value) => value,
+          (failure) => fail('expected Ok, got $failure'),
+        );
+
+        expect(tick.pushed.keys, unorderedEquals(<String>['d1']));
+        expect(tick.pushed, hasLength(1));
+        expect(transport.pushed.single.keys, unorderedEquals(<String>['d1']));
+      },
+    );
+
+    test(
       'a crash between push and retire replays the same idempotency key',
       () async {
         final inner = InMemoryOutboxStorage();
@@ -2827,6 +2902,67 @@ final class RetireCrashesOnce implements ZfaOutboxStorage {
   Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
   @override
   Future<void> clearCursor() => _inner.clearCursor();
+}
+
+/// A [ZfaOutboxStorage] whose first cursor write fails — the defect issue
+/// #909 reports: the push and the retire succeed, the cursor commit does not,
+/// and the tick must still carry the pushed count instead of dropping the drain
+/// as a bare `Err`.
+final class FailingCursorOnce implements ZfaOutboxStorage {
+  FailingCursorOnce(this._inner);
+
+  final ZfaOutboxStorage _inner;
+  bool cursorWriteFailed = false;
+
+  @override
+  Future<void> enqueue(ZfaOutboxEntry entry) => _inner.enqueue(entry);
+  @override
+  Future<void> upsert(ZfaOutboxEntry entry) => _inner.upsert(entry);
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) => _inner.findByKey(entityType, entityKeyWire);
+  @override
+  Future<List<ZfaOutboxEntry>> readPending() => _inner.readPending();
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) =>
+      _inner.readDue(nowMillis, limit: limit);
+  @override
+  Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) => _inner.stampAttempt(
+        entryIds,
+        attemptDelta: attemptDelta,
+        nextRetryAtMillis: nextRetryAtMillis,
+        lastError: lastError,
+      );
+  @override
+  Future<void> compactDelivered() => _inner.compactDelivered();
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) {
+    if (!cursorWriteFailed) {
+      cursorWriteFailed = true;
+      return Future<void>.error(StateError('cursor commit failed (simulated)'));
+    }
+    return _inner.saveCursor(cursor);
+  }
+
+  @override
+  Future<void> clearCursor() {
+    if (!cursorWriteFailed) {
+      cursorWriteFailed = true;
+      return Future<void>.error(StateError('cursor clear failed (simulated)'));
+    }
+    return _inner.clearCursor();
+  }
 }
 
 /// A [ZfaOutboxStorage] whose every read fails the way a broken handle would.
