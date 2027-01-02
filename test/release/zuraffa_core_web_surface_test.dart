@@ -18,8 +18,9 @@ final _vmOnlyMarkers = <String>[
 
 bool _importsVmOnly(String libPath) {
   final file = File('lib/$libPath');
-  if (!file.existsSync())
+  if (!file.existsSync()) {
     return false; // dangling: not a real leak we flag here
+  }
   return _vmOnlyMarkers.any(file.readAsStringSync().contains);
 }
 
