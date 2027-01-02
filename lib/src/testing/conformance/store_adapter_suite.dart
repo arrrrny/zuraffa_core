@@ -102,9 +102,7 @@ void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase<Object?>>({
       final stored = readBack.singleWhere(
         (e) =>
             zfaCanonicalKeyText(adapter.descriptor.zfaPrincipalKeyOf(e)) ==
-            zfaCanonicalKeyText(
-              adapter.descriptor.zfaPrincipalKeyOf(entity),
-            ),
+            zfaCanonicalKeyText(adapter.descriptor.zfaPrincipalKeyOf(entity)),
       );
       harness.expectEqual(
         stored,

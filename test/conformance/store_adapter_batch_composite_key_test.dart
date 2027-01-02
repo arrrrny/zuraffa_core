@@ -20,9 +20,9 @@ const ZfaConformanceHarness harness = ZfaConformanceHarness(
 /// `Map` does not override `==`, so a lookup that compares principal keys with
 /// `==` misses the read-back. This is the exact false negative #918 reports.
 Keyed _keyed(int seed) => Keyed(
-      key: <String, Object?>{'sellerId': 's-$seed', 'sku': 'a-$seed'},
-      label: 'l-$seed',
-    );
+  key: <String, Object?>{'sellerId': 's-$seed', 'sku': 'a-$seed'},
+  label: 'l-$seed',
+);
 
 KeyedPatch _keyedPatch(Keyed entity) =>
     KeyedPatch(<String, Object?>{'label': '${entity.label}-patched'});
@@ -38,7 +38,8 @@ final ZorphyField<Keyed, String> _labelField = ZorphyField<Keyed, String>(
   set: (entity, value) => entity.copyWith(label: value),
 );
 
-ZorphyFilter<Keyed> _keyedFilter(Keyed entity) => _labelField.equals(entity.label);
+ZorphyFilter<Keyed> _keyedFilter(Keyed entity) =>
+    _labelField.equals(entity.label);
 
 /// A store that ROUND-TRIPS every read through the wire (JSON), modelling a
 /// persisting store: the read-back entity carries a fresh `Map` key with equal
@@ -86,23 +87,24 @@ class _WireReconstructingAdapter implements ZfaStoreAdapter<Keyed> {
   Future<Result<Keyed, AppFailure>> decode(
     Map<String, Object?> raw, {
     ZfaComputePool? computePool,
-  }) =>
-      _inner.decode(raw, computePool: computePool);
+  }) => _inner.decode(raw, computePool: computePool);
 
   @override
-  Future<Result<Keyed, AppFailure>> upsert(Keyed entity) => _inner.upsert(entity);
+  Future<Result<Keyed, AppFailure>> upsert(Keyed entity) =>
+      _inner.upsert(entity);
 
   @override
-  Future<Result<Keyed, AppFailure>> patch(Object key, ZorphyPatch<Keyed> patch) =>
-      _inner.patch(key, patch);
+  Future<Result<Keyed, AppFailure>> patch(
+    Object key,
+    ZorphyPatch<Keyed> patch,
+  ) => _inner.patch(key, patch);
 
   @override
   Future<Result<Keyed?, AppFailure>> compareAndSet(
     Object key,
     bool Function(Keyed? current) predicate,
     Keyed Function(Keyed? current) next,
-  ) =>
-      _inner.compareAndSet(key, predicate, next);
+  ) => _inner.compareAndSet(key, predicate, next);
 
   @override
   Future<Result<bool, AppFailure>> delete(Object key) => _inner.delete(key);
@@ -110,11 +112,11 @@ class _WireReconstructingAdapter implements ZfaStoreAdapter<Keyed> {
   @override
   Future<Result<ZfaStoreMutation, AppFailure>> batch(
     void Function(ZfaStoreBatch batch) mutations,
-  ) =>
-      _inner.batch(mutations);
+  ) => _inner.batch(mutations);
 
   @override
-  ZfaQuery<Keyed> query({ZorphyFilter<Keyed>? where}) => _inner.query(where: where);
+  ZfaQuery<Keyed> query({ZorphyFilter<Keyed>? where}) =>
+      _inner.query(where: where);
 
   @override
   Stream<List<Keyed>> watch({ZorphyFilter<Keyed>? where}) =>
@@ -124,8 +126,7 @@ class _WireReconstructingAdapter implements ZfaStoreAdapter<Keyed> {
   Stream<List<Keyed>> watchQuery(
     ZfaQuery<Keyed> query, {
     Duration debounce = Duration.zero,
-  }) =>
-      _inner.watchQuery(query, debounce: debounce);
+  }) => _inner.watchQuery(query, debounce: debounce);
 
   @override
   Future<Result<List<Keyed>, AppFailure>> load() async {
@@ -145,7 +146,9 @@ class _WireReconstructingAdapter implements ZfaStoreAdapter<Keyed> {
 /// through the wire, so the read-back keys are fresh `Map` instances.
 InMemoryZfaStore<Keyed> _newAdapter() {
   final store = ZfaStore(
-    registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[KeyedDescriptor.instance]),
+    registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+      KeyedDescriptor.instance,
+    ]),
   );
   return InMemoryZfaStore<Keyed>(
     store: store,
@@ -154,7 +157,7 @@ InMemoryZfaStore<Keyed> _newAdapter() {
 }
 
 void main() {
-  group('FileWalStoreDataSource — composite (Map) principal key (#918)', () {
+  group('WireReconstructingAdapter — composite (Map) principal key (#918)', () {
     runStoreAdapterConformanceSuite<Keyed>(
       harness: harness,
       createAdapter: () => _WireReconstructingAdapter(_newAdapter()),
