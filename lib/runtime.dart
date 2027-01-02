@@ -39,6 +39,7 @@ export 'src/runtime/failure/failure_classifier.dart';
 export 'src/runtime/failure/network_failure_reason.dart';
 export 'src/runtime/failure/result.dart';
 export 'src/runtime/lifecycle/zfa_drain.dart';
+export 'src/runtime/link/zfa_link_core.dart';
 export 'src/runtime/money/zfa_money.dart';
 export 'src/runtime/money/zfa_money_extensions.dart';
 export 'src/runtime/pipeline/zfa_middleware.dart';
