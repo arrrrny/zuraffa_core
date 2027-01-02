@@ -1,3 +1,8 @@
+## 8.0.0-dev.82
+
+### Change
+- Lockstep release with `zuraffa_codegen 8.0.0-dev.82` (standalone publishable `zuraffa_flutter_testing` companion and clean `zuraffa_flutter` emission).
+
 ## 8.0.0-dev.81
 
 ### Change
