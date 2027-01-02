@@ -18,7 +18,8 @@ final _vmOnlyMarkers = <String>[
 
 bool _importsVmOnly(String libPath) {
   final file = File('lib/$libPath');
-  if (!file.existsSync()) return false; // dangling: not a real leak we flag here
+  if (!file.existsSync())
+    return false; // dangling: not a real leak we flag here
   return _vmOnlyMarkers.any(file.readAsStringSync().contains);
 }
 
@@ -40,17 +41,21 @@ void main() {
     expect(
       failures,
       isEmpty,
-      reason: 'The umbrella exports these VM-only libraries unconditionally, '
+      reason:
+          'The umbrella exports these VM-only libraries unconditionally, '
           'which leaks dart:io/ffi/sqlite3 into web builds: $failures. '
           'Export them only through the conditional io.dart entrypoint '
           '(export \'io.dart\' if (dart.library.js_interop) \'runtime.dart\').',
     );
   });
 
-  test('the VM-only provider stays reachable on VM via io.dart (not dropped)', () {
-    // On VM the umbrella exports io.dart, which re-exports the provider; the
-    // provider must not vanish from the VM public surface.
-    final io = File('lib/io.dart').readAsStringSync();
-    expect(io, contains('process_idempotency_owner_provider.dart'));
-  });
+  test(
+    'the VM-only provider stays reachable on VM via io.dart (not dropped)',
+    () {
+      // On VM the umbrella exports io.dart, which re-exports the provider; the
+      // provider must not vanish from the VM public surface.
+      final io = File('lib/io.dart').readAsStringSync();
+      expect(io, contains('process_idempotency_owner_provider.dart'));
+    },
+  );
 }

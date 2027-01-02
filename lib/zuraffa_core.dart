@@ -18,12 +18,13 @@ export 'durable.dart';
 // platform-free runtime barrel is exported instead, so no dart:io/ffi leaks
 // into the web build.
 export 'io.dart' if (dart.library.js_interop) 'runtime.dart';
-// The framework DI (zuraffa_core#562): the container and the owner-id
-// provider, emitted by zuraffa_codegen into the kernel's public surface. Both
-// are platform-free and stay on the web-safe umbrella; the generated
-// composition-root bootstrap is platform-bound and lives on io.dart.
+// The framework DI (zuraffa_core#562): the container is platform-free and
+// stays on the web-safe umbrella. The owner-id provider is VM-only (it reads
+// dart:io), so it is exported only on VM via the conditional io.dart entrypoint
+// below — never re-exported unconditionally by the umbrella, or it would leak
+// dart:io into web builds (issue #2754). The generated composition-root
+// bootstrap is platform-bound and lives on io.dart.
 export 'src/di/zfa_container.dart';
-export 'src/di/process_idempotency_owner_provider.dart';
 
 // The zorphy facade bridge types (zuraffa_core#564): the zuraffa_flutter
 // facade imports only this barrel and uses these annotation-package types in
