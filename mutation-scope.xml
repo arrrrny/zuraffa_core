@@ -115,6 +115,7 @@
     <file>lib/src/runtime/failure/result.dart</file>
     <file>lib/src/runtime/lifecycle/zfa_drain.dart</file>
     <file>lib/src/runtime/link/zfa_link.dart</file>
+    <file>lib/src/runtime/link/zfa_link_core.dart</file>
     <file>lib/src/runtime/money/zfa_money.dart</file>
     <file>lib/src/runtime/money/zfa_money_extensions.dart</file>
     <file>lib/src/runtime/pipeline/zfa_middleware.dart</file>

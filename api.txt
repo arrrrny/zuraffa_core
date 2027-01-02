@@ -1133,6 +1133,10 @@ package:zuraffa_core/zuraffa_core.dart:
     upsertTask (method: Future<void> Function(ZfaTaskRecord))
   InMemoryZfaLink (class<T> extends ZfaLinkBase<T>, final):
     new (constructor: InMemoryZfaLink<T> Function(ZorphyPatch<T> Function(Map<String, Object?>), {StreamBackpressurePolicy? backpressure}))
+    disposeTransport (method: Future<void> Function())
+    onPauseInput (method: void Function())
+    onResumeInput (method: void Function())
+    writeFrame (method: Future<void> Function(Map<String, Object?>))
   InMemoryZfaStore (class<T extends ZorphyEntityBase<Object?>> extends Object implements ZfaStoreAdapter<T>, final):
     new (constructor: InMemoryZfaStore<T> Function({required ZorphyEntityDescriptor<T> descriptor, required ZfaStore store}))
     descriptor (getter: ZorphyEntityDescriptor<T>)
@@ -1207,6 +1211,10 @@ package:zuraffa_core/zuraffa_core.dart:
     validMap (static method: Map<String, Object?> Function({int seed = 0}))
   IsolateZfaLink (class<T> extends ZfaLinkBase<T>, final):
     new (constructor: IsolateZfaLink<T> Function({StreamBackpressurePolicy? backpressure, required ZorphyPatch<T> Function(Map<String, Object?>) decoder, required ReceivePort incoming, required SendPort outgoing}))
+    disposeTransport (method: Future<void> Function())
+    onPauseInput (method: void Function())
+    onResumeInput (method: void Function())
+    writeFrame (method: Future<void> Function(Map<String, Object?>))
   JsonlJournalStorage (class extends Object implements ZfaJournalStorage, ZfaJournalStorageDurability, final):
     new (constructor: JsonlJournalStorage Function(ZfaJournalSegment))
     segment (getter: ZfaJournalSegment)
@@ -1897,6 +1905,10 @@ package:zuraffa_core/zuraffa_core.dart:
     toString (method: String Function())
   SocketZfaLink (class<T> extends ZfaLinkBase<T>, final):
     new (constructor: SocketZfaLink<T> Function({StreamBackpressurePolicy? backpressure, required ZorphyPatch<T> Function(Map<String, Object?>) decoder, required Socket socket}))
+    disposeTransport (method: Future<void> Function())
+    onPauseInput (method: void Function())
+    onResumeInput (method: void Function())
+    writeFrame (method: Future<void> Function(Map<String, Object?>))
   Sort (class<TEntity> extends Object):
     new (const constructor: Sort<TEntity> Function(ZorphyDescriptorField<TEntity, Object?>, {bool descending = false}))
     asc (const constructor: Sort<TEntity> Function(ZorphyDescriptorField<TEntity, Object?>))
@@ -3173,10 +3185,16 @@ package:zuraffa_core/zuraffa_core.dart:
     send (method: Future<void> Function(ZorphyPatch<T>))
   ZfaLinkBase (class<T> extends Object implements ZfaLink<T>, abstract):
     new (constructor: ZfaLinkBase<T> Function(ZorphyPatch<T> Function(Map<String, Object?>), {StreamBackpressurePolicy? backpressure}))
+    controller (getter: StreamController<ZorphyPatch<T>>, protected)
+    isClosed (getter: bool, protected)
     patches (getter: Stream<ZorphyPatch<T>>)
     close (method: Future<void> Function())
+    disposeTransport (method: Future<void> Function(), protected)
+    onPauseInput (method: void Function(), protected)
+    onResumeInput (method: void Function(), protected)
     receive (method: void Function(Object?))
     send (method: Future<void> Function(ZorphyPatch<T>))
+    writeFrame (method: Future<void> Function(Map<String, Object?>), protected)
   ZfaLinkDescriptor (enum):
     inProcess (enum constant: ZfaLinkDescriptor)
     isolate (enum constant: ZfaLinkDescriptor)
@@ -6334,6 +6352,7 @@ package:zuraffa_core/runtime.dart:
   InMemoryPersistenceDescriptorMockData (see above)
   InMemoryPersistenceDescriptorWireFixtures (see above)
   InMemoryReactionDeadLetter (see above)
+  InMemoryZfaLink (see above)
   InlineComputePool (see above)
   InterruptedFailure (see above)
   InterruptedFailureCopyWith (see above)
@@ -6495,6 +6514,8 @@ package:zuraffa_core/runtime.dart:
   ZfaLeakReportLenses (see above)
   ZfaLeakReportMockData (see above)
   ZfaLeakReportWireFixtures (see above)
+  ZfaLink (see above)
+  ZfaLinkBase (see above)
   ZfaLinkDescriptor (see above)
   ZfaMarketContext (see above)
   ZfaMarketContextCopyWith (see above)
@@ -6639,6 +6660,7 @@ package:zuraffa_core/runtime.dart:
   ZfaCollectionPressure (see above)
   ZfaHandler (see above)
   ZfaNext (see above)
+  ZfaPatchDecoder (see above)
   ZfaReactionRunner (see above)
   ZfaTokenMint (see above)
 package:zuraffa_core/testing.dart:
@@ -7252,6 +7274,7 @@ dart:async:
   Future (referenced)
   FutureOr (referenced)
   Stream (referenced)
+  StreamController (referenced)
   Timer (referenced)
 dart:core:
   Comparable (referenced)

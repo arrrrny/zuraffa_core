@@ -95,10 +95,12 @@ void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase<Object?>>({
       );
       // The store now holds the patched entity under the key.
       final readBack = _value(harness, await adapter.readAll(), 'readAll');
+      final expectedKey = adapter.descriptor
+          .zfaPrincipalKeyOf(entity)
+          .toString();
       final stored = readBack.singleWhere(
         (e) =>
-            adapter.descriptor.zfaPrincipalKeyOf(e) ==
-            adapter.descriptor.zfaPrincipalKeyOf(entity),
+            adapter.descriptor.zfaPrincipalKeyOf(e).toString() == expectedKey,
       );
       harness.expectEqual(
         stored,
