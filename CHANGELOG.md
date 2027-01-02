@@ -2,7 +2,6 @@
 
 ### Change
 - Split platform-free `ZfaPatchDecoder`, `ZfaLink`, `ZfaLinkBase`, and `InMemoryZfaLink` into `lib/src/runtime/link/zfa_link_core.dart` and re-export from `lib/runtime.dart`, so `InProcessZfaLink` compiles cleanly on web (`dart compile js`) without pulling in `dart:io` / `dart:isolate`.
-- Compare composite principal keys by canonical text (`zfaCanonicalKeyText`) in `store_adapter_suite.dart` batch read-back assertion (#918).
 
 ## 8.0.0-dev.80
 
