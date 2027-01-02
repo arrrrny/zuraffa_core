@@ -400,6 +400,46 @@ final class ZfaIncidentBundle
   ///
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<ZfaIncidentBundle, Object?>? resolvePath(String pointer) {
+    final separator = pointer.indexOf('/', 1);
+    if (separator > 0) {
+      final remainder = pointer.substring(separator);
+      if (pointer.startsWith('/marketContext/')) {
+        final nested = ZfaMarketContext.resolvePath(remainder);
+        if (nested == null) return null;
+        return ZorphyLens<ZfaIncidentBundle, Object?>(
+          path: marketContextPointer + nested.path,
+          get: (root) {
+            final marketContext = root.marketContext;
+            return marketContext == null ? null : nested.get(marketContext);
+          },
+          set: (root, value) {
+            final marketContext = root.marketContext;
+            if (marketContext == null) return root;
+            if (value == null) return root;
+            return root.copyWith(
+              marketContext: nested.set(marketContext, value),
+            );
+          },
+        );
+      }
+      if (pointer.startsWith('/failure/')) {
+        final nested = AppFailure.resolvePath(remainder);
+        if (nested == null) return null;
+        return ZorphyLens<ZfaIncidentBundle, Object?>(
+          path: failurePointer + nested.path,
+          get: (root) {
+            final failure = root.failure;
+            return failure == null ? null : nested.get(failure);
+          },
+          set: (root, value) {
+            final failure = root.failure;
+            if (failure == null) return root;
+            if (value == null) return root;
+            return root.copyWith(failure: nested.set(failure, value));
+          },
+        );
+      }
+    }
     return switch (pointer) {
       schemaVersionPointer => ZorphyLens<ZfaIncidentBundle, Object?>(
         path: schemaVersionPointer,

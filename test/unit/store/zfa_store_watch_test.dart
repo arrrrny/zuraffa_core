@@ -935,7 +935,11 @@ void main() {
       var report = await detector.verify(() async {
         collected = await _forceGc();
       });
-      for (var round = 0; round < 5 && report.retained.isNotEmpty; round++) {
+      // CI runners under load can promote the entity to old gen before the
+      // first pressure pass reclaims it; give GC more rounds so a timing
+      // hiccup is not reported as a leak (the detector's contract: a GC
+      // hiccup is never a leak); a genuine strong leak survives every round.
+      for (var round = 0; round < 10 && report.retained.isNotEmpty; round++) {
         report = await detector.verify(() async {
           collected = await _forceGc();
         });

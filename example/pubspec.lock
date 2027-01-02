@@ -373,10 +373,10 @@ packages:
     dependency: transitive
     description:
       name: sqlite3
-      sha256: ee2510857ac90734df2daed5cf662f75214f5261fb7d18bdc78239e8ec6578d3
+      sha256: b59d9cf18f3b0883ca69a87e1811986ea2f485fb0549c944f72136f39d8b6274
       url: "https://pub.dev"
     source: hosted
-    version: "3.9.5"
+    version: "3.9.6"
   stack_trace:
     dependency: transitive
     description:
@@ -477,18 +477,18 @@ packages:
     dependency: "direct dev"
     description:
       name: zorphy
-      sha256: "8686ddcb927df5a71210e995c5e137ab9a696c579d23956f4edc894810bbb936"
+      sha256: "7a9ec408c67e67819dd0dc93f2c1f9b020801b82a8a29ec5120df31845224e6d"
       url: "https://pub.dev"
     source: hosted
-    version: "5.0.0"
+    version: "5.0.1"
   zorphy_annotation:
     dependency: "direct main"
     description:
       name: zorphy_annotation
-      sha256: ae05174361d008b12c059837816e24b88b2d5336b729214ec6bc6723796ee91a
+      sha256: "97d25928f41bcd47c457a02e87949cfbe3047064157b394147069d7d9ca7ee5e"
       url: "https://pub.dev"
     source: hosted
-    version: "5.0.0"
+    version: "5.0.1"
   zuraffa_core:
     dependency: "direct main"
     description:
