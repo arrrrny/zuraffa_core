@@ -112,7 +112,7 @@ lib/src/runtime/failure/network_failure_reason.dart 0
 lib/src/runtime/failure/result.dart 24
 lib/src/runtime/lifecycle/zfa_drain.dart 1
 lib/src/runtime/link/zfa_link.dart 24
-lib/src/runtime/link/zfa_link_core.dart 0
+lib/src/runtime/link/zfa_link_core.dart 9
 lib/src/runtime/money/zfa_money.dart 0
 lib/src/runtime/money/zfa_money_extensions.dart 62
 lib/src/runtime/pipeline/zfa_middleware.dart 7
