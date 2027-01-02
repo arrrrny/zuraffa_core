@@ -1801,48 +1801,45 @@ void main() {
       expect(await outbox.loadCursor(), 'base-2');
     });
 
-    test(
-      'a cursor commit that fails after a successful push and retire still '
-      'returns the tick carrying the pushed count (issue #909)',
-      () async {
-        final storage = FailingCursorOnce(InMemoryOutboxStorage());
-        final outbox = newOutbox(storage);
-        final transport = RecordingTransport(
-          remote: () async => <String, ZorphyPatch<Doc>>{},
-          remoteCursor: 'base-2',
-        );
-        final worker = ZfaSyncWorker<Doc, String>(
-          outbox: outbox,
-          clock: VirtualClockService(ZfaVirtualClock(1)),
-          transport: transport,
-        );
-        await outbox.enqueue(
-          'd1',
-          const DocPatch(<String, Object?>{'title': 'A'}),
-          requestId: 'r1',
-        );
-        await outbox.enqueue(
-          'd2',
-          const DocPatch(<String, Object?>{'title': 'B'}),
-          requestId: 'r2',
-        );
+    test('a cursor commit that fails after a successful push and retire still '
+        'returns the tick carrying the pushed count (issue #909)', () async {
+      final storage = FailingCursorOnce(InMemoryOutboxStorage());
+      final outbox = newOutbox(storage);
+      final transport = RecordingTransport(
+        remote: () async => <String, ZorphyPatch<Doc>>{},
+        remoteCursor: 'base-2',
+      );
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: transport,
+      );
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+      await outbox.enqueue(
+        'd2',
+        const DocPatch(<String, Object?>{'title': 'B'}),
+        requestId: 'r2',
+      );
 
-        final tick = (await worker.tick()).fold(
-          (value) => value,
-          (failure) => fail('expected Ok, got $failure'),
-        );
+      final tick = (await worker.tick()).fold(
+        (value) => value,
+        (failure) => fail('expected Ok, got $failure'),
+      );
 
-        // Both patches were pushed and retired; only the cursor commit
-        // failed. The tick must carry them — the bug dropped this as a bare
-        // `Err`, which the coordinator reported as `delivered: 0`.
-        expect(tick.pushed.keys, unorderedEquals(<String>['d1', 'd2']));
-        expect(tick.pushed, hasLength(2));
-        expect(
-          transport.pushed.single.keys,
-          unorderedEquals(<String>['d1', 'd2']),
-        );
-      },
-    );
+      // Both patches were pushed and retired; only the cursor commit
+      // failed. The tick must carry them — the bug dropped this as a bare
+      // `Err`, which the coordinator reported as `delivered: 0`.
+      expect(tick.pushed.keys, unorderedEquals(<String>['d1', 'd2']));
+      expect(tick.pushed, hasLength(2));
+      expect(
+        transport.pushed.single.keys,
+        unorderedEquals(<String>['d1', 'd2']),
+      );
+    });
 
     test(
       'a failed cursor clear after a successful push and retire still returns '
@@ -2937,11 +2934,11 @@ final class FailingCursorOnce implements ZfaOutboxStorage {
     required int nextRetryAtMillis,
     required String lastError,
   }) => _inner.stampAttempt(
-        entryIds,
-        attemptDelta: attemptDelta,
-        nextRetryAtMillis: nextRetryAtMillis,
-        lastError: lastError,
-      );
+    entryIds,
+    attemptDelta: attemptDelta,
+    nextRetryAtMillis: nextRetryAtMillis,
+    lastError: lastError,
+  );
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
   @override
