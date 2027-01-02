@@ -1,3 +1,11 @@
+## 8.0.0-dev.80
+
+### Change
+- Preserve foreground park on `failedRetryable` in `InMemoryBackgroundScheduler` and `ZfaBackgroundSchedulerConformanceSuite` (#895).
+- Return the tick result when the cursor commit fails after push/retire (#909).
+- Make the umbrella barrel web-safe by conditionally exporting the VM-only provider through `io.dart` (#2754).
+- Upgrade cross-dependencies to `zorphy`/`zorphy_annotation ^5.0.1`, `zuraffa_ci ^1.5.16`, `zuraffa_mutation_gate ^0.20.7`, `zuraffa_mutation_test ^2.0.13`, and regenerate `*.zorphy.dart` parts.
+
 ## 8.0.0-dev.76
 
 ### Change

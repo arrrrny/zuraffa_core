@@ -121,6 +121,43 @@ void main() {
       final lensMarketContext = ZfaIncidentBundle.resolvePath('/marketContext');
       expect(lensMarketContext, isNotNull);
       expect(lensMarketContext!.path, equals('/marketContext'));
+      final lensMarketContextLanguageTag = ZfaIncidentBundle.resolvePath(
+        '/marketContext/languageTag',
+      );
+      expect(lensMarketContextLanguageTag, isNotNull);
+      expect(
+        lensMarketContextLanguageTag!.path,
+        equals('/marketContext/languageTag'),
+      );
+      final lensMarketContextCountryCode = ZfaIncidentBundle.resolvePath(
+        '/marketContext/countryCode',
+      );
+      expect(lensMarketContextCountryCode, isNotNull);
+      expect(
+        lensMarketContextCountryCode!.path,
+        equals('/marketContext/countryCode'),
+      );
+      final lensMarketContextCurrencyCode = ZfaIncidentBundle.resolvePath(
+        '/marketContext/currencyCode',
+      );
+      expect(lensMarketContextCurrencyCode, isNotNull);
+      expect(
+        lensMarketContextCurrencyCode!.path,
+        equals('/marketContext/currencyCode'),
+      );
+      final lensMarketContextTimeZoneId = ZfaIncidentBundle.resolvePath(
+        '/marketContext/timeZoneId',
+      );
+      expect(lensMarketContextTimeZoneId, isNotNull);
+      expect(
+        lensMarketContextTimeZoneId!.path,
+        equals('/marketContext/timeZoneId'),
+      );
+      final lensMarketContextIsRtl = ZfaIncidentBundle.resolvePath(
+        '/marketContext/isRtl',
+      );
+      expect(lensMarketContextIsRtl, isNotNull);
+      expect(lensMarketContextIsRtl!.path, equals('/marketContext/isRtl'));
       final lensStoreRevisions = ZfaIncidentBundle.resolvePath(
         '/storeRevisions',
       );
@@ -129,6 +166,34 @@ void main() {
       final lensFailure = ZfaIncidentBundle.resolvePath('/failure');
       expect(lensFailure, isNotNull);
       expect(lensFailure!.path, equals('/failure'));
+      final lensFailureMessage = ZfaIncidentBundle.resolvePath(
+        '/failure/message',
+      );
+      expect(lensFailureMessage, isNotNull);
+      expect(lensFailureMessage!.path, equals('/failure/message'));
+      final lensFailureTraceId = ZfaIncidentBundle.resolvePath(
+        '/failure/traceId',
+      );
+      expect(lensFailureTraceId, isNotNull);
+      expect(lensFailureTraceId!.path, equals('/failure/traceId'));
+      final lensFailureIsRetryable = ZfaIncidentBundle.resolvePath(
+        '/failure/isRetryable',
+      );
+      expect(lensFailureIsRetryable, isNotNull);
+      expect(lensFailureIsRetryable!.path, equals('/failure/isRetryable'));
+      final lensFailureCode = ZfaIncidentBundle.resolvePath('/failure/code');
+      expect(lensFailureCode, isNotNull);
+      expect(lensFailureCode!.path, equals('/failure/code'));
+      final lensFailureProvider = ZfaIncidentBundle.resolvePath(
+        '/failure/provider',
+      );
+      expect(lensFailureProvider, isNotNull);
+      expect(lensFailureProvider!.path, equals('/failure/provider'));
+      final lensFailureRenewalHint = ZfaIncidentBundle.resolvePath(
+        '/failure/renewalHint',
+      );
+      expect(lensFailureRenewalHint, isNotNull);
+      expect(lensFailureRenewalHint!.path, equals('/failure/renewalHint'));
       final lensDroppedRecords = ZfaIncidentBundle.resolvePath(
         '/droppedRecords',
       );

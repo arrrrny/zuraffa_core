@@ -461,10 +461,10 @@ packages:
     dependency: "direct main"
     description:
       name: sqlite3
-      sha256: ee2510857ac90734df2daed5cf662f75214f5261fb7d18bdc78239e8ec6578d3
+      sha256: b59d9cf18f3b0883ca69a87e1811986ea2f485fb0549c944f72136f39d8b6274
       url: "https://pub.dev"
     source: hosted
-    version: "3.9.5"
+    version: "3.9.6"
   stack_trace:
     dependency: transitive
     description:
@@ -613,34 +613,34 @@ packages:
     dependency: "direct dev"
     description:
       name: zorphy
-      sha256: "8686ddcb927df5a71210e995c5e137ab9a696c579d23956f4edc894810bbb936"
+      sha256: "7a9ec408c67e67819dd0dc93f2c1f9b020801b82a8a29ec5120df31845224e6d"
       url: "https://pub.dev"
     source: hosted
-    version: "5.0.0"
+    version: "5.0.1"
   zorphy_annotation:
     dependency: "direct main"
     description:
       name: zorphy_annotation
-      sha256: ae05174361d008b12c059837816e24b88b2d5336b729214ec6bc6723796ee91a
+      sha256: "97d25928f41bcd47c457a02e87949cfbe3047064157b394147069d7d9ca7ee5e"
       url: "https://pub.dev"
     source: hosted
-    version: "5.0.0"
+    version: "5.0.1"
   zuraffa_ci:
     dependency: "direct dev"
     description:
       name: zuraffa_ci
-      sha256: f2b81cc9b00a919606465306627fe45da5b1b9f6358d88fb0214157724d14b04
+      sha256: fb0b19da88b50c6cc7f979858cc6b72f22fd2b57021b619cae5b7f637c755637
       url: "https://pub.dev"
     source: hosted
-    version: "1.5.15"
+    version: "1.5.16"
   zuraffa_mutation_gate:
     dependency: "direct dev"
     description:
       name: zuraffa_mutation_gate
-      sha256: "7ce6627339c66c4d267dc80ad3f9c0d1ca4b34fc15badc082b9b4b3e91c9aac1"
+      sha256: f74536a73f092f13714d11e2877c6f0f566932a1470d53866c82894e5ae49183
       url: "https://pub.dev"
     source: hosted
-    version: "0.20.5"
+    version: "0.20.7"
   zuraffa_mutation_test:
     dependency: "direct dev"
     description:
