@@ -167,16 +167,12 @@ final class ZfaPlatformConformanceSuite {
             // Exercise the invoke path on a live context BEFORE teardown so the
             // leak proof covers a module that has actually served a call.
             // The answer may be Ok OR a typed failure — a platform module
-            // legitimately denies (e.g. no native host) in a bare environment
-            // — but it must not escape as a raw exception. Requiring Ok here
-            // rejected conforming modules (#907, regressed in dev.73).
-            final live = await subject.invoke(context);
-            if (!live.isOk && live.errorOrNull is! AppFailure) {
-              harness.fail(
-                'invoke() on a live context must answer a typed Result '
-                '(Ok or a typed AppFailure), got a raw error: $live',
-              );
-            }
+            // legitimately denies (e.g. no native host) in a bare environment.
+            // The Result type bounds the error to AppFailure, so a raw
+            // exception cannot be returned here — it would be thrown, not
+            // returned. Requiring Ok here rejected conforming modules
+            // (#907, regressed in dev.73).
+            await subject.invoke(context);
           } finally {
             await subject.module.stop();
             await subject.module.stop();
