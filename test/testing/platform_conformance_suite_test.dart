@@ -182,6 +182,79 @@ final class _LeakySubject implements ZfaPlatformConformanceSubject {
   int get liveResourceCount => 1;
 }
 
+/// A module that starts, serves and stops cleanly — it arms a one-shot and a
+/// periodic timer on [start] and cancels both on [stop], so it leaks nothing
+/// while it was live.
+final class _DenyingModule extends ZfaModule {
+  Timer? _oneShot;
+  Timer? _periodic;
+
+  @override
+  String get id => 'denying';
+
+  @override
+  Future<Result<void, AppFailure>> start(ZfaContext context) async {
+    _oneShot = Timer(const Duration(hours: 1), () {});
+    _periodic = Timer.periodic(const Duration(hours: 1), (_) {});
+    return const Ok<void, AppFailure>(null);
+  }
+
+  @override
+  Future<void> stop() async {
+    _oneShot?.cancel();
+    _periodic?.cancel();
+    _oneShot = null;
+    _periodic = null;
+  }
+}
+
+/// A conforming platform module that legitimately answers a typed denial on a
+/// live context — no native platform host is registered in a bare unit test —
+/// while still starting and stopping cleanly and leaking no timer or resource.
+/// The conformance suite must accept it: an `invoke` answering a typed failure
+/// is not a defect (issue #907 — the old precondition demanded `Ok` and
+/// rejected exactly such a module).
+final class _DenyingButConformingSubject
+    implements ZfaPlatformConformanceSubject {
+  @override
+  final _DenyingModule module = _DenyingModule();
+  final _ConformingPort port = _ConformingPort();
+
+  @override
+  String get name => 'denying-conforming';
+
+  @override
+  ZfaContext liveContext() => ZfaContext.root();
+
+  @override
+  ZfaContext cancelledContext() {
+    final context = ZfaContext.root();
+    context.cancellation.cancel();
+    return context;
+  }
+
+  @override
+  Future<Result<Object?, AppFailure>> invoke(ZfaContext context) async {
+    final abort = context.abortFailure;
+    if (abort != null) return Result.err(abort); // cancelled → CancelledFailure
+    // No native host: a typed denial, not Ok and not a raw exception.
+    return Result.err(
+      AppFailure.unexpected(message: 'No native host for the platform'),
+    );
+  }
+
+  @override
+  Map<Object, String> get platformErrors => <Object, String>{
+    StateError('native'): zfaPlatformNativeErrorCode,
+  };
+
+  @override
+  ZfaPlatformPort? registerWith() => port;
+
+  @override
+  int get liveResourceCount => 0;
+}
+
 void main() {
   group('ZfaPlatformConformanceSuite', () {
     test('registers the checklist and passes a conforming subject', () async {
@@ -220,6 +293,20 @@ void main() {
         'stop() must leave no active timer: expected <0>, actual <1>',
         'stop() must release every live resource: expected <0>, actual <1>',
       ]);
+    });
+
+    test('passes a conforming module that denies on a live context without a host (#907)', () async {
+      // The module starts, serves and stops cleanly and leaks nothing, but its
+      // invoke answers a typed denial on a live context (no native host). The
+      // suite must accept it; requiring invoke == Ok rejected exactly such a
+      // conforming module (issue #907, introduced in dev.73).
+      final recording = _RecordingHarness();
+      ZfaPlatformConformanceSuite(
+        harness: recording.harness,
+        subject: _DenyingButConformingSubject(),
+      ).run();
+
+      expect(await recording.run(), isEmpty);
     });
   });
 }
