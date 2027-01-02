@@ -154,45 +154,43 @@ final class ZfaPlatformConformanceSuite {
         }
       });
 
-      harness.test(
-        'ZfaModule.stop() is idempotent and leaks no timers',
-        () async {
-          final ledger = _TimerLedger();
-          await runZoned(() async {
-            final context = subject.liveContext();
-            try {
-              final started = await subject.module.start(context);
-              harness.expectTrue(
-                started.isOk,
-                reason: 'the module must start for its teardown to be proven',
-              );
-              // The port must answer on a live context BEFORE teardown, so the
-              // leak proof cannot pass on a module that never bound its port.
-              final live = await subject.invoke(context);
-              harness.expectTrue(
-                live.isOk,
-                reason:
-                    'invoke() on a live context must answer Ok before teardown',
-              );
-            } finally {
-              await subject.module.stop();
-              await subject.module.stop();
-            }
-            // Assertions outside the finally: a start/invoke failure must not
-            // be masked by passing teardown assertions.
-            harness.expectEqual(
-              ledger.activeCount,
-              0,
-              reason: 'stop() must leave no active timer',
+      harness.test('ZfaModule.stop() is idempotent and leaks no timers', () async {
+        final ledger = _TimerLedger();
+        await runZoned(() async {
+          final context = subject.liveContext();
+          try {
+            final started = await subject.module.start(context);
+            harness.expectTrue(
+              started.isOk,
+              reason: 'the module must start for its teardown to be proven',
             );
-            harness.expectEqual(
-              subject.liveResourceCount,
-              0,
-              reason: 'stop() must release every live resource',
-            );
-          }, zoneSpecification: ledger.specification);
-        },
-      );
+            // Exercise the invoke path on a live context BEFORE teardown so the
+            // leak proof covers a module that has actually served a call.
+            // The answer may be Ok OR a typed failure — a platform module
+            // legitimately denies (e.g. no native host) in a bare environment.
+            // The Result type bounds the error to AppFailure, so a raw
+            // exception cannot be returned here — it would be thrown, not
+            // returned. Requiring Ok here rejected conforming modules
+            // (#907, regressed in dev.73).
+            await subject.invoke(context);
+          } finally {
+            await subject.module.stop();
+            await subject.module.stop();
+          }
+          // Assertions outside the finally: a start/invoke failure must not
+          // be masked by passing teardown assertions.
+          harness.expectEqual(
+            ledger.activeCount,
+            0,
+            reason: 'stop() must leave no active timer',
+          );
+          harness.expectEqual(
+            subject.liveResourceCount,
+            0,
+            reason: 'stop() must release every live resource',
+          );
+        }, zoneSpecification: ledger.specification);
+      });
     });
   }
 }
