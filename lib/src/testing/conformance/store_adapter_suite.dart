@@ -93,12 +93,16 @@ void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase<Object?>>({
             mutation.entries[1].entity != entity,
         reason: 'the patch entry holds a patched entity, not the pre-patch one',
       );
-      // The store now holds the patched entity under the key.
+      // The store now holds the patched entity under the key. Compare the
+      // principal key by VALUE, not by `==`: a composite (Map/List) key is
+      // equal in content but not identical across a read-back that rebuilds it,
+      // and `Map`/`List` do not override `==` — the identity comparison is the
+      // false negative #918.
       final readBack = _value(harness, await adapter.readAll(), 'readAll');
       final stored = readBack.singleWhere(
         (e) =>
-            adapter.descriptor.zfaPrincipalKeyOf(e) ==
-            adapter.descriptor.zfaPrincipalKeyOf(entity),
+            zfaCanonicalKeyText(adapter.descriptor.zfaPrincipalKeyOf(e)) ==
+            zfaCanonicalKeyText(adapter.descriptor.zfaPrincipalKeyOf(entity)),
       );
       harness.expectEqual(
         stored,
